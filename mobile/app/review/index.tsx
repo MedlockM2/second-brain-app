@@ -60,9 +60,10 @@ import { buildFolderTree } from "../../src/lib/folderTree";
 import { getFriendlyErrorMessage } from "../../src/lib/getFriendlyErrorMessage";
 import {
   getMediaTypeBadgeTones,
-  getMediaTypeIcon,
+  getMediaTypeFallbackTones,
   getMediaTypeLabel,
 } from "../../src/lib/mediaTypeDisplay";
+import { mediaTypeIconName } from "@media-summarizer/core/media/mediaDisplay";
 import { getRelativeTime } from "../../src/lib/relativeTime";
 import { resolveMediaTitle } from "../../src/lib/mediaTitle";
 import { MediaService } from "../../src/services/mediaService";
@@ -990,6 +991,7 @@ function ReviewCard({
   const coverUrl = item.media_image?.trim() ?? "";
   const showCover = coverUrl.length > 0 && !coverFailed;
   const badge = getMediaTypeBadgeTones(mediaType, Colors);
+  const fallback = getMediaTypeFallbackTones(mediaType, Colors);
 
   const creator = item.creator_name?.trim() ?? "";
   // Same subtitle policy as `MediaListCard`: five sources can never have a
@@ -1014,7 +1016,12 @@ function ReviewCard({
       <View style={styles.deck}>
         <View style={styles.card}>
           <View style={styles.cardHeader} onLayout={handleHeaderLayout}>
-            <View style={styles.coverContainer}>
+            <View
+              style={[
+                styles.coverContainer,
+                showCover ? null : { backgroundColor: fallback.fill },
+              ]}
+            >
               {showCover ? (
                 <Image
                   source={{
@@ -1035,9 +1042,9 @@ function ReviewCard({
                 />
               ) : (
                 <Ionicons
-                  name={getMediaTypeIcon(mediaType)}
+                  name={mediaTypeIconName(mediaType)}
                   size={32}
-                  color={Colors.textMuted}
+                  color={fallback.ink}
                 />
               )}
             </View>
@@ -1261,8 +1268,9 @@ const makeStyles = ({ colors: Colors, shadows: Shadows }: Theme) =>
       alignItems: "flex-start",
       gap: Spacing.md - 2,
     },
-    // The container is both the frame of the cover and the fallback surface, so a
-    // card with a picture and one without keep the same silhouette.
+    // The container is both the frame of the cover and the fallback surface,
+    // which takes the type's colours without a picture (task-646), so a card
+    // with a picture and one without keep the same silhouette.
     coverContainer: {
       width: CARD_COVER_SIZE,
       height: CARD_COVER_SIZE,

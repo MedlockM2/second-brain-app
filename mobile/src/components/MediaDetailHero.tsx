@@ -169,6 +169,8 @@ interface MediaDetailHeroProps {
   cover: MediaCover | null;
   onCoverError: () => void;
   mediaTypeIcon: IoniconName;
+  /** The fill and the glyph colour of the band without a picture (task-646). */
+  mediaTypeTones: { fill: string; ink: string };
   /** Over the title: the creator, or the type written out. */
   eyebrow: string;
   title: string;
@@ -185,6 +187,7 @@ export function MediaDetailHero({
   cover,
   onCoverError,
   mediaTypeIcon,
+  mediaTypeTones,
   eyebrow,
   title,
   sourceHost,
@@ -249,14 +252,17 @@ export function MediaDetailHero({
           </BlurTargetView>
         ) : (
           <View
-            style={[styles.fallback, { paddingTop: topInset }]}
+            style={[
+              styles.fallback,
+              { paddingTop: topInset, backgroundColor: mediaTypeTones.fill },
+            ]}
             accessible={false}
             importantForAccessibility="no-hide-descendants"
           >
             <Ionicons
               name={mediaTypeIcon}
               size={FALLBACK_GLYPH_SIZE}
-              color={Colors.textMuted}
+              color={mediaTypeTones.ink}
             />
           </View>
         )}

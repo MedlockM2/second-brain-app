@@ -1,8 +1,7 @@
 import { mediaStatusMarker, mediaTypeBadgeTone, mediaTypeIconName, mediaTypeLabelKey } from "@media-summarizer/core/media/mediaDisplay";
 import { useI18n } from "../i18n/I18nProvider";
 import { useEffect, useState } from "react";
-import { Icon, type IconName } from "./Icon";
-import { ICON_PATHS } from "./icons.generated";
+import { Icon } from "./Icon";
 
 const IMAGE_RETRIES = 2;
 const IMAGE_RETRY_MS = 2_000;
@@ -30,9 +29,17 @@ function useRecoveringImage(url: string | null | undefined) {
 }
 
 /**
- * A media's 16:9 cover: the picture when there is one, the glyph of its type
- * otherwise (or when the picture fails to load), with the processing sweep or
- * the failure badge of its library status.
+ * The classes of what stands in for a media's picture (task-646): the badge's
+ * fill and the glyph solid in its family's ink, both from `.fb.tone-*`.
+ */
+export function fallbackClass(mediaType?: string | null): string {
+  return `fb tone-${mediaTypeBadgeTone(mediaType)}`;
+}
+
+/**
+ * A media's 16:9 cover: the picture when there is one, the glyph of its type in
+ * its type's colours otherwise (or when the picture fails to load), with the
+ * processing sweep or the failure badge of its library status.
  */
 export function MediaCover({
   imageUrl,
@@ -45,13 +52,15 @@ export function MediaCover({
 }) {
   const image = useRecoveringImage(imageUrl);
   const marker = mediaStatusMarker(status);
-  const glyph = mediaTypeIconName(mediaType);
+  const classes = ["wcover"];
+  if (marker === "processing") classes.push("processing");
+  if (!image.shown) classes.push(fallbackClass(mediaType));
   return (
-    <div className={marker === "processing" ? "wcover processing" : "wcover"}>
+    <div className={classes.join(" ")}>
       {image.shown ? (
         <img key={image.attempt} src={imageUrl!} alt="" loading="lazy" onError={image.onError} />
       ) : (
-        <Icon name={glyph in ICON_PATHS ? (glyph as IconName) : "link-outline"} />
+        <Icon name={mediaTypeIconName(mediaType)} />
       )}
       {marker === "failed" && (
         <span className="fbadge">

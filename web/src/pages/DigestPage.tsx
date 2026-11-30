@@ -5,8 +5,8 @@ import type { DigestPeriod } from "@media-summarizer/core/types/digest";
 import { useState } from "react";
 import { Link } from "react-router";
 import { MediaCover, TypeBadge } from "../components/Covers";
-import { Icon, type IconName } from "../components/Icon";
-import { ICON_PATHS } from "../components/icons.generated";
+import { Icon } from "../components/Icon";
+import { fallbackClass } from "../components/Covers";
 import { useI18n } from "../i18n/I18nProvider";
 import { useDigest, type DigestRow } from "../media/useDigest";
 
@@ -102,21 +102,25 @@ function Pile({ rows }: { rows: (DigestRow | undefined)[] }) {
       {[2, 1, 0].map((depth) => {
         const row = rows[depth];
         if (!row) return null;
-        return (
-          <div key={depth} className={`dg-card c${depth}`}>
-            <CoverOrGlyph row={row} />
-          </div>
-        );
+        return <PileCard key={depth} row={row} depth={depth} />;
       })}
     </div>
   );
 }
 
-function CoverOrGlyph({ row }: { row: DigestRow }) {
+/** One card of the pile: the cover, or the glyph in its type's colours (task-646). */
+function PileCard({ row, depth }: { row: DigestRow; depth: number }) {
   const [broken, setBroken] = useState(false);
-  if (row.media_image && !broken) return <img src={row.media_image} alt="" onError={() => setBroken(true)} />;
-  const glyph = mediaTypeIconName(row.media_type);
-  return <Icon name={glyph in ICON_PATHS ? (glyph as IconName) : "link-outline"} />;
+  const pictured = Boolean(row.media_image) && !broken;
+  return (
+    <div className={pictured ? `dg-card c${depth}` : `dg-card c${depth} ${fallbackClass(row.media_type)}`}>
+      {pictured ? (
+        <img src={row.media_image!} alt="" onError={() => setBroken(true)} />
+      ) : (
+        <Icon name={mediaTypeIconName(row.media_type)} />
+      )}
+    </div>
+  );
 }
 
 /** One line of a period's table of contents: n°, cover, type, creator, title, start of "L'essentiel". */

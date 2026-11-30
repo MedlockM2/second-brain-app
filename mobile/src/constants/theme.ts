@@ -241,6 +241,32 @@ const lightColors = {
   articleContainer: "#c1ebec",
 
   /**
+   * The glyph of a media that has no picture, drawn solid on its badge's fill
+   * (task-646, direction A of `mobile-design-mockups/vignette_sans_image/`):
+   * each tinted family's *other-mode* container, so the glyph is the family's
+   * deep ink by day and its pale tint at night, and the vignette reads as the
+   * same family as the pill beside it. The fill/glyph pairs are joined in
+   * `getMediaTypeFallbackTones`. WCAG contrast, light / dark:
+   *
+   * - video: `videoGlyph` on `errorContainer`, 7.24:1 / 7.24:1
+   * - short: `shortVideoGlyph` on `shortVideoContainer`, 7.27:1 / 7.27:1
+   * - audio: `audioGlyph` on `audioContainer`, 7.23:1 / 7.23:1
+   * - photo post: `imagePostGlyph` on `imagePostContainer`, 7.23:1 / 7.23:1
+   * - article: `articleGlyph` on `articleContainer`, 7.27:1 / 7.27:1
+   * - podcast, its badge's own pair: `onPrimary` on `primary`, 11.30:1 / 9.98:1
+   * - text, document, link, which have no tint: `textSubtle` on
+   *   `surfaceContainerHigh`, 4.56:1 / 7.85:1
+   *
+   * Every pair clears the 3:1 WCAG 1.4.11 asks of a graphic. The glyph these
+   * replace, `textMuted` on `surfaceContainerLow`, measured 2.61:1 by day.
+   */
+  videoGlyph: "#93000a",
+  shortVideoGlyph: "#1a4975",
+  audioGlyph: "#275029",
+  imagePostGlyph: "#603962",
+  articleGlyph: "#0b4f51",
+
+  /**
    * The four artifact formats of the AI tab (task-534): a *tint* fills the
    * format's tile in the "Generate" grid and the box of its icon while it is
    * being generated, an *ink* draws the format's icon — on the tile, and alone
@@ -445,6 +471,14 @@ const darkColors: ThemeColors = {
   audioContainer: "#275029",
   imagePostContainer: "#603962",
   articleContainer: "#0b4f51",
+
+  // The glyph of a media without a picture, inverted at night: the family's
+  // light-mode tint on its dark one. Contrasts are listed with the light tokens.
+  videoGlyph: "#ffdad6",
+  shortVideoGlyph: "#d6e4fd",
+  audioGlyph: "#d4e9d2",
+  imagePostGlyph: "#f3dcf2",
+  articleGlyph: "#c1ebec",
 
   // The format tints and inks, re-derived on the dark canvas rather than
   // inverted: every tint at L* 22 — a fill lifted off `background` (L* 6.9) and

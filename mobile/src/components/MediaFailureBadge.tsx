@@ -17,7 +17,7 @@ import { t } from "../i18n";
  * `MediaListItem.status` has always been served by `GET /api/media` and was read
  * nowhere: a media that failed looked exactly like one that succeeded in the
  * Library and on Home, and the only way to find out was to open it. This is what
- * closes that gap, and it is one component for the same reason `getMediaTypeIcon`
+ * closes that gap, and it is one component for the same reason `mediaTypeIconName`
  * is one function — two copies of a badge is how the same item ends up looking
  * failed on one screen and fine on the next.
  *

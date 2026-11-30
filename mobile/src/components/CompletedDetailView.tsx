@@ -111,7 +111,8 @@ import type {
   MediaStatusResponse,
   MediaItemContract,
 } from "@media-summarizer/core/types/media";
-import { getMediaTypeIcon, getMediaTypeLabel } from "../lib/mediaTypeDisplay";
+import { getMediaTypeFallbackTones, getMediaTypeLabel } from "../lib/mediaTypeDisplay";
+import { mediaTypeIconName } from "@media-summarizer/core/media/mediaDisplay";
 import { resolveMediaTitle } from "../lib/mediaTitle";
 
 /**
@@ -325,7 +326,8 @@ export function CompletedDetailView({
 }: CompletedDetailViewProps): React.JSX.Element {
   // `mode` for the status bar glyphs below, which are a prop rather than a
   // style and so cannot come from the sheet.
-  const { mode } = useTheme();
+  const theme = useTheme();
+  const { mode } = theme;
   const styles = useThemedStyles(makeStyles);
   const { isAuthenticated } = useAuth();
   const { media_item, processing_job } = mediaData;
@@ -787,7 +789,9 @@ export function CompletedDetailView({
   const eyebrow = cover
     ? creator || typeLabel
     : [typeLabel, creator].filter(Boolean).join(" · ");
-  const mediaTypeIcon = getMediaTypeIcon(media_item.media_type);
+  const mediaTypeIcon = mediaTypeIconName(media_item.media_type);
+  // The colours the band and the bar's thumbnail take without a picture (task-646).
+  const mediaTypeTones = getMediaTypeFallbackTones(media_item.media_type, theme.colors);
 
   // --- Layout under the status bar ---
   //
@@ -1092,6 +1096,7 @@ export function CompletedDetailView({
         cover={cover}
         onCoverError={handleCoverError}
         mediaTypeIcon={mediaTypeIcon}
+        mediaTypeTones={mediaTypeTones}
         tabs={MEDIA_DETAIL_TABS}
         activeKey={activeTab}
         onTabChange={handleTabChange}
@@ -1138,6 +1143,7 @@ export function CompletedDetailView({
           cover={cover}
           onCoverError={handleCoverError}
           mediaTypeIcon={mediaTypeIcon}
+          mediaTypeTones={mediaTypeTones}
           eyebrow={eyebrow}
           title={displayTitle}
           sourceHost={sourceLink?.host ?? null}

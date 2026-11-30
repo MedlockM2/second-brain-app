@@ -65,7 +65,8 @@ import {
   type Theme,
 } from "../constants/theme";
 import { useThemeColors, useThemedStyles } from "../contexts/ThemeContext";
-import { getMediaTypeIcon } from "../lib/mediaTypeDisplay";
+import { getMediaTypeFallbackTones } from "../lib/mediaTypeDisplay";
+import { mediaTypeIconName } from "@media-summarizer/core/media/mediaDisplay";
 import { tCount } from "../i18n";
 import type { MediaListItem, MediaType } from "@media-summarizer/core/types/media";
 
@@ -115,8 +116,8 @@ const POSES: readonly {
 ];
 
 type CardFace =
-  | { kind: "cover"; mediaItemId: string; cover: MediaCover; icon: IoniconName }
-  | { kind: "glyph"; icon: IoniconName }
+  | { kind: "cover"; mediaItemId: string; cover: MediaCover; icon: IoniconName; mediaType: MediaType }
+  | { kind: "glyph"; icon: IoniconName; mediaType: MediaType }
   | { kind: "blank" };
 
 interface CardBox {
@@ -158,11 +159,13 @@ export function DigestCoverStack({
         if (!mediaItemId || !item) return { kind: "blank" };
 
         const uri = item.media_image?.trim() ?? "";
+        const mediaType = (item.media_type ?? "unknown") as MediaType;
         if (uri) {
           return {
             kind: "cover",
             mediaItemId,
-            icon: getMediaTypeIcon((item.media_type ?? "unknown") as MediaType),
+            icon: mediaTypeIconName(mediaType),
+            mediaType,
             cover: {
               uri,
               cacheKey: `${mediaItemId}:${item.updated_at}`,
@@ -170,10 +173,7 @@ export function DigestCoverStack({
             },
           };
         }
-        return {
-          kind: "glyph",
-          icon: getMediaTypeIcon((item.media_type ?? "unknown") as MediaType),
-        };
+        return { kind: "glyph", icon: mediaTypeIconName(mediaType), mediaType };
       }),
     [mediaItemIds, library],
   );
@@ -302,9 +302,11 @@ function CardFaceView({
   }
 
   if (face.kind === "glyph" || face.kind === "cover") {
+    // Without a picture, the card wears its type's colours (task-646).
+    const tones = getMediaTypeFallbackTones(face.mediaType, Colors);
     return (
-      <View style={[styles.face, styles.faceTonal]}>
-        <Ionicons name={face.icon} size={GLYPH_SIZE} color={Colors.textMuted} />
+      <View style={[styles.face, { backgroundColor: tones.fill }]}>
+        <Ionicons name={face.icon} size={GLYPH_SIZE} color={tones.ink} />
       </View>
     );
   }

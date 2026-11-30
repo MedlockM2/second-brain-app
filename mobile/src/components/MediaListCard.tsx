@@ -22,9 +22,10 @@ import type { MediaType } from "@media-summarizer/core/types/media";
 import type { AnchorRect } from "./AnchoredContextMenu";
 import {
   getMediaTypeBadgeTones,
-  getMediaTypeIcon,
+  getMediaTypeFallbackTones,
   getMediaTypeLabel,
 } from "../lib/mediaTypeDisplay";
+import { mediaTypeIconName } from "@media-summarizer/core/media/mediaDisplay";
 import { resolveMediaTitle } from "../lib/mediaTitle";
 import { MediaFailureBadge, describeWithFailure } from "./MediaFailureBadge";
 import {
@@ -235,7 +236,8 @@ export function MediaListCard<T extends MediaCardItem>({
   const mediaTypeLabel = getMediaTypeLabel(mediaType);
   const mediaTypeBadge = getMediaTypeBadgeTones(mediaType, Colors);
   const timeAgo = getRelativeTime(item.created_at);
-  const icon = getMediaTypeIcon(mediaType);
+  const icon = mediaTypeIconName(mediaType);
+  const fallback = getMediaTypeFallbackTones(mediaType, Colors);
 
   // Whatever the row holds, or the label key it carries instead read as
   // "<label> — <save date>" in the reader's language (task-400). Never the raw
@@ -325,7 +327,12 @@ export function MediaListCard<T extends MediaCardItem>({
       accessibilityRole="button"
     >
       <View style={styles.cardContent}>
-        <View style={styles.coverContainer}>
+        <View
+          style={[
+            styles.coverContainer,
+            showCover ? null : { backgroundColor: fallback.fill },
+          ]}
+        >
           {showCover ? (
             <Image
               source={{
@@ -343,7 +350,7 @@ export function MediaListCard<T extends MediaCardItem>({
               accessible={false}
             />
           ) : (
-            <Ionicons name={icon} size={28} color={Colors.textMuted} />
+            <Ionicons name={icon} size={28} color={fallback.ink} />
           )}
           {/* Over the cover, glyph included: a media on its way often has no
               picture yet, and the sweep has to be visible on the fallback too. */}
@@ -422,9 +429,10 @@ const makeStyles = ({ colors: Colors, shadows: Shadows }: Theme) =>
       alignItems: "center",
       gap: Spacing.md,
     },
-    // The container is the fallback surface *and* the frame of the cover: one
-    // tonal rectangle either way, so a row with a picture and a row without have
-    // the same silhouette.
+    // The container is the frame of the cover *and* the fallback surface, which
+    // takes the type's colours when there is no picture (task-646): one
+    // rectangle either way, so a row with a picture and a row without have the
+    // same silhouette.
     coverContainer: {
       width: COVER_WIDTH,
       height: COVER_HEIGHT,

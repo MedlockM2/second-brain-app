@@ -654,6 +654,22 @@ mark { background: #fff0b3; color: #1c1b1a; border-radius: 2px; padding: 0 1px; 
 [data-theme="dark"] .badge.tone-audio { background: #275029; }
 [data-theme="dark"] .badge.tone-imagePost { background: #603962; }
 [data-theme="dark"] .badge.tone-article { background: #0b4f51; }
+/* What stands in for a media's picture (task-646): its badge's fill, its glyph
+   solid in the family's ink — the family's other-mode tint, inverted at night.
+   Same pairs as the mobile `getMediaTypeFallbackTones`; their contrasts are in
+   mobile/src/constants/theme.ts (4.56:1 at worst, the neutral by day). */
+.fb.tone-neutral { background: var(--surface-container-high); color: var(--text-subtle); }
+.fb.tone-primary { background: var(--primary); color: var(--on-primary); }
+.fb.tone-video { background: var(--error-container); color: #93000a; }
+.fb.tone-short { background: #d6e4fd; color: #1a4975; }
+.fb.tone-audio { background: #d4e9d2; color: #275029; }
+.fb.tone-imagePost { background: #f3dcf2; color: #603962; }
+.fb.tone-article { background: #c1ebec; color: #0b4f51; }
+[data-theme="dark"] .fb.tone-video { color: #ffdad6; }
+[data-theme="dark"] .fb.tone-short { background: #1a4975; color: #d6e4fd; }
+[data-theme="dark"] .fb.tone-audio { background: #275029; color: #d4e9d2; }
+[data-theme="dark"] .fb.tone-imagePost { background: #603962; color: #f3dcf2; }
+[data-theme="dark"] .fb.tone-article { background: #0b4f51; color: #c1ebec; }
 
 /* The options step stays inside the AI pane, beside the reading and chat. */
 .artifact-customize { display: flex; flex-direction: column; gap: 20px; }

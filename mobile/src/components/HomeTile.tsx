@@ -14,7 +14,8 @@ import {
 } from "../constants/theme";
 import { useThemeColors, useThemedStyles } from "../contexts/ThemeContext";
 import type { MediaType } from "@media-summarizer/core/types/media";
-import { getMediaTypeIcon } from "../lib/mediaTypeDisplay";
+import { getMediaTypeFallbackTones } from "../lib/mediaTypeDisplay";
+import { mediaTypeIconName } from "@media-summarizer/core/media/mediaDisplay";
 import { resolveMediaTitle } from "../lib/mediaTitle";
 import { MediaFailureBadge, describeWithFailure } from "./MediaFailureBadge";
 import {
@@ -253,8 +254,9 @@ function TileCover({
   const showCover = image.showImage;
   const marker = tileStatusMarker(item);
 
+  const fallback = getMediaTypeFallbackTones(item.mediaType, Colors);
   return (
-    <View style={styles.cover}>
+    <View style={[styles.cover, showCover ? null : { backgroundColor: fallback.fill }]}>
       {showCover ? (
         <Image
           key={image.attempt}
@@ -270,9 +272,9 @@ function TileCover({
         />
       ) : (
         <Ionicons
-          name={getMediaTypeIcon(item.mediaType)}
+          name={mediaTypeIconName(item.mediaType)}
           size={32}
-          color={Colors.textMuted}
+          color={fallback.ink}
         />
       )}
 

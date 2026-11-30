@@ -8,6 +8,8 @@ import {
   StyleSheet,
   Text,
   View,
+  type StyleProp,
+  type ViewStyle,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
@@ -26,6 +28,7 @@ import {
   mediaTypeIconName,
   mediaTypeLabelKey,
 } from "@media-summarizer/core/media/mediaDisplay";
+import { getMediaTypeFallbackTones } from "../lib/mediaTypeDisplay";
 import { resolveMediaTitle } from "../lib/mediaTitle";
 import { HeaderIconButton, ScreenHeader } from "./ScreenHeader";
 import { PresentationSafeAreaProvider } from "./PresentationSafeAreaProvider";
@@ -163,17 +166,10 @@ export function ArtifactSourcePicker({
                           style={styles.cover}
                         />
                       ) : (
-                        <View style={styles.cover}>
-                          <Ionicons
-                            name={
-                              mediaTypeIconName(
-                                source.media_type,
-                              ) as keyof typeof Ionicons.glyphMap
-                            }
-                            size={24}
-                            color={colors.textMain}
-                          />
-                        </View>
+                        <SourceFallback
+                          mediaType={source.media_type}
+                          style={styles.cover}
+                        />
                       )}
                       <View style={styles.grow}>
                         <Text style={styles.text} numberOfLines={2}>
@@ -219,6 +215,23 @@ export function ArtifactSourcePicker({
         </PresentationSafeAreaProvider>
       </Modal>
     </>
+  );
+}
+
+/** A source without a picture, in its type's colours (task-646). */
+function SourceFallback({
+  mediaType,
+  style,
+}: {
+  mediaType: string | null | undefined;
+  style: StyleProp<ViewStyle>;
+}): React.JSX.Element {
+  const colors = useThemeColors();
+  const tones = getMediaTypeFallbackTones(mediaType, colors);
+  return (
+    <View style={[style, { backgroundColor: tones.fill }]}>
+      <Ionicons name={mediaTypeIconName(mediaType)} size={24} color={tones.ink} />
+    </View>
   );
 }
 

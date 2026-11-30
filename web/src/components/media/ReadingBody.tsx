@@ -14,8 +14,8 @@ import { useI18n } from "../../i18n/I18nProvider";
 import type { MediaDetailState } from "../../media/useMediaDetail";
 import { useSearchPassage } from "../../media/useSearchPassage";
 import { useTranscript } from "../../media/useTranscript";
-import { Icon, type IconName } from "../Icon";
-import { ICON_PATHS } from "../icons.generated";
+import { Icon } from "../Icon";
+import { fallbackClass } from "../Covers";
 import { MarkdownView } from "../MarkdownView";
 
 /** A language by its own name ("English"), or its tag when the app does not ship it. */
@@ -162,14 +162,14 @@ export function ReadingBody({
 function Hero({ item, title, link }: { item: MediaItemContract; title: string; link: { url: string; host: string } | null }) {
   const { t } = useI18n();
   const [broken, setBroken] = useState(false);
-  const glyph = mediaTypeIconName(item.media_type);
+  const pictured = Boolean(item.media_image) && !broken;
   return (
-    <div className="hero">
-      {item.media_image && !broken ? (
-        <img src={item.media_image} alt="" onError={() => setBroken(true)} />
+    <div className={pictured ? "hero" : `hero ${fallbackClass(item.media_type)}`}>
+      {pictured ? (
+        <img src={item.media_image!} alt="" onError={() => setBroken(true)} />
       ) : (
         <span className="hero-glyph">
-          <Icon name={glyph in ICON_PATHS ? (glyph as IconName) : "link-outline"} />
+          <Icon name={mediaTypeIconName(item.media_type)} />
         </span>
       )}
       <div className="veil">

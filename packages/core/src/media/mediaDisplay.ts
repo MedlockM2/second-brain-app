@@ -8,31 +8,54 @@ import type { MediaType } from "../types/media";
  * The same switches as `mobile/src/lib/mediaTypeDisplay.ts` and
  * `mobile/src/lib/mediaStatusMarker.ts`, without their platform pieces: the icon
  * is an Ionicons *name* (each app draws it its own way) and the label a
- * catalogue *key*. Shared with the web app from here (task-476); the mobile app
- * keeps its copies until a mobile change points them here.
+ * catalogue *key*. The glyph table is the only one: the web app reads it since
+ * task-476, the mobile app since task-646.
  */
 
-/** Ionicons name of the fallback glyph of a media type. */
-export function mediaTypeIconName(type: MediaType | string | null | undefined): string {
+/**
+ * The Ionicons names a media type can be drawn with, as literals: each app's
+ * type check then proves the glyph exists in what it draws with — the mobile
+ * `Ionicons.glyphMap`, the web's generated `ICON_PATHS` — instead of a missing
+ * one falling back to another glyph without a word (task-646).
+ */
+export type MediaTypeGlyph =
+  | "headset"
+  | "newspaper"
+  | "play-circle"
+  | "images"
+  | "mic"
+  | "reader"
+  | "document-attach"
+  | "link";
+
+/**
+ * Ionicons name of the glyph of a media type, drawn solid on its badge's fill
+ * when the media has no picture (task-646). A microphone for an audio, which is
+ * most often a voice note, not musical notes; a newspaper for an article; a page
+ * of text for a shared text, not the "Aa" of a formatting tool.
+ */
+export function mediaTypeIconName(type: MediaType | string | null | undefined): MediaTypeGlyph {
   switch (type) {
     case "podcast_episode":
-      return "headset-outline";
+      return "headset";
     case "article":
-      return "document-text-outline";
+      return "newspaper";
     case "youtube_video":
     case "short_video":
-      return "play-circle-outline";
+      return "play-circle";
+    // A publication made of pictures, so the stacked-photos glyph rather than
+    // the single-frame one: a carousel is the common case (task-385).
     case "image_post":
-      return "images-outline";
+      return "images";
     case "audio_file":
     case "audio":
-      return "musical-notes-outline";
+      return "mic";
     case "shared_text":
-      return "text-outline";
+      return "reader";
     case "document":
-      return "document-attach-outline";
+      return "document-attach";
     default:
-      return "link-outline";
+      return "link";
   }
 }
 

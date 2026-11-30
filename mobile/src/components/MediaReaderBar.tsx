@@ -66,6 +66,8 @@ interface MediaReaderBarProps<K extends string> {
   cover: MediaCover | null;
   onCoverError: () => void;
   mediaTypeIcon: keyof typeof Ionicons.glyphMap;
+  /** The fill and the glyph colour of the thumbnail without a picture (task-646). */
+  mediaTypeTones: { fill: string; ink: string };
   tabs: readonly ScreenTab<K>[];
   activeKey: K;
   onTabChange: (key: K) => void;
@@ -87,6 +89,7 @@ export function MediaReaderBar<K extends string>({
   cover,
   onCoverError,
   mediaTypeIcon,
+  mediaTypeTones,
   tabs,
   activeKey,
   onTabChange,
@@ -117,7 +120,7 @@ export function MediaReaderBar<K extends string>({
           </Pressable>
 
           <View
-            style={styles.thumb}
+            style={[styles.thumb, cover ? null : { backgroundColor: mediaTypeTones.fill }]}
             accessible={false}
             importantForAccessibility="no-hide-descendants"
           >
@@ -128,7 +131,7 @@ export function MediaReaderBar<K extends string>({
                 style={styles.thumbImage}
               />
             ) : (
-              <Ionicons name={mediaTypeIcon} size={18} color={Colors.textMuted} />
+              <Ionicons name={mediaTypeIcon} size={18} color={mediaTypeTones.ink} />
             )}
           </View>
 
