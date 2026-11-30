@@ -30,7 +30,8 @@ from media_summarizer.core.models import (
     ProcessingJob,
     UserMediaStatus,
 )
-from media_summarizer.core.services import audio_quota_gate, budget_guard
+from media_summarizer.core.models.user_media import StoredFile
+from media_summarizer.core.services import audio_quota_gate, budget_guard, stored_files
 from media_summarizer.core.services.budget_guard import BudgetRefusedError
 from media_summarizer.core.services.durable_media_service import (
     charge_reused_content,
@@ -311,6 +312,35 @@ async def _admit_text_import(
         raise
 
 
+def _stored_files_of(resolved: ResolvedMedia) -> list[StoredFile]:
+    """The files the user sent with this share, for its library row (task-641).
+
+    A shared voice note, or the voice notes of a shared conversation in their
+    order. The keys are content-addressed under the account, so a second share of
+    the same file records the same object.
+    """
+    if resolved.conversation:
+        return [
+            stored_files.audio_file(
+                key=message.audio_s3_key,
+                file_name=message.original_name,
+                declared_content_type=message.content_mime_type,
+            )
+            for message in resolved.conversation
+            if message.audio_s3_key
+        ]
+    if resolved.audio_s3_key:
+        metadata = resolved.metadata or {}
+        return [
+            stored_files.audio_file(
+                key=resolved.audio_s3_key,
+                file_name=metadata.get("original_name"),
+                declared_content_type=metadata.get("content_mime_type"),
+            )
+        ]
+    return []
+
+
 async def _build_duplicate_outcome(
     *,
     user_id: str,
@@ -476,6 +506,7 @@ class ProcessingJobSubmissionOrchestrator(SubmissionOrchestratorPort):
         # so the share request stays as fast as it is today.
         cover_url = normalize_cover_url(resolved.cover_url)
         creator_name = select_creator([resolved.creator_name], title=title)
+        shared_files = _stored_files_of(resolved)
 
         durable_media_item_id = await save_media_for_user(
             user_id=command.user.user_id,
@@ -493,6 +524,13 @@ class ProcessingJobSubmissionOrchestrator(SubmissionOrchestratorPort):
                 if isinstance(command, IngestSharedContentCommand)
                 else None
             ),
+            stored_files=shared_files,
+        )
+        # WhatsApp voice notes are Ogg Opus, which iOS cannot play back. Asked
+        # again by a deduplicated share, which the worker answers by finding the
+        # copy already there.
+        await stored_files.request_listening_copies(
+            shared_files, queue_name=self._deepgram_transcription_queue
         )
 
         existing = await episode_idempotence.already_processed(media_key=resolved.media_key)

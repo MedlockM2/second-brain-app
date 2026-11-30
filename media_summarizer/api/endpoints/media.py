@@ -79,6 +79,7 @@ from media_summarizer.core.models.auth import AuthUser
 from media_summarizer.core.models.media_artifact import MediaArtifactStatus
 from media_summarizer.core.models.user_media import (
     ReviewBlurb,
+    StoredFileKind,
     UserMediaRecord,
     UserMediaStatus,
 )
@@ -92,6 +93,7 @@ from media_summarizer.core.services import (
     media_deletion_service,
     media_rename_service,
     media_search_service,
+    stored_files,
 )
 from media_summarizer.core.services.artifact_service import (
     resolve_internal_review_blurb,
@@ -1292,6 +1294,7 @@ def _build_media_item_contract(
         review_blurb=record.review_blurb,
         review_blurb_status=review_blurb_status,
         folder_id=record.folder_id,
+        file_kind=stored_files.file_kind(record.stored_files),
         created_at=record.saved_at.isoformat(),
         updated_at=record.updated_at.isoformat(),
     )
@@ -1760,6 +1763,19 @@ async def _submit_staged_document(
     # document (task-344). No creator either: an uploaded file has no publisher
     # we can read.
 
+    # The job is built before the library row only for its id, which names the
+    # document's canonical key: the row records that key (task-641), because the
+    # job expires and the row is what serves and purges the file.
+    job = ProcessingJob(
+        user_id=user.id,
+        user_email=user.email,
+        source_url="",
+        source_platform="document",
+        media_type="document",
+        title=media_title,
+    )
+    document_s3_key = f"{job.id}/{file_name}"
+
     # Durable library entry first (task-240, task-218 §4.3): the job, the S3
     # object and the queue message are operational and may be retried; what
     # the user saved must not depend on any of them surviving. Since task-220
@@ -1773,27 +1789,24 @@ async def _submit_staged_document(
         source_platform="document",
         media_type="document",
         folder_id=resolved_folder_id,
+        stored_files=[
+            stored_files.document_file(
+                key=document_s3_key,
+                file_name=file_name,
+                declared_content_type=staged.content_type,
+            )
+        ],
     )
 
-    # Create processing job
-    job = ProcessingJob(
-        user_id=user.id,
-        user_email=user.email,
-        source_url="",
-        source_platform="document",
-        media_type="document",
-        title=media_title,
-        # Pointer to the durable library row this job is working for. The job
-        # deliberately stays free of `media_key`: the completion events and the
-        # watcher fan-out key off it, and this upload path has no entry in the
-        # global idempotence ledger to point at.
-        media_item_id=durable_media_item_id,
-    )
+    # Pointer to the durable library row this job is working for. The job
+    # deliberately stays free of `media_key`: the completion events and the
+    # watcher fan-out key off it, and this upload path has no entry in the
+    # global idempotence ledger to point at.
+    job.media_item_id = durable_media_item_id
     job = await database_async.create_processing_job(job)
 
     # Move the uploaded object to the key the parsing worker and the deletion
     # cascade expect. Server-side copy: the bytes stay inside S3.
-    document_s3_key = f"{job.id}/{file_name}"
     await _promote_staged_upload(staged, bucket=DOCUMENT_BUCKET, key=document_s3_key)
 
     # Enqueue document parsing message
@@ -2061,6 +2074,17 @@ async def upload_audio(
             title=media_title,
         )
 
+        # The job-scoped key the object is promoted to below, recorded on the row
+        # so the file outlives the job (task-641).
+        audio_s3_key = f"{job.id}.{ext}"
+        audio_files = [
+            stored_files.audio_file(
+                key=audio_s3_key,
+                file_name=file_name,
+                declared_content_type=staged.content_type,
+            )
+        ]
+
         # Durable library entry first (task-240, task-218 §4.3). The folder is
         # organization, so it lands on the library row -- never on the job -- and
         # the row is written before the job so nothing user-owned depends on the
@@ -2073,6 +2097,7 @@ async def upload_audio(
             source_platform="audio",
             media_type="audio",
             folder_id=resolved_folder_id,
+            stored_files=audio_files,
         )
         job.media_item_id = durable_media_item_id
 
@@ -2103,7 +2128,6 @@ async def upload_audio(
         # Move the uploaded object to the job-scoped key the transcription worker
         # and the deletion cascade expect. Server-side copy: no bytes come back
         # through this Lambda.
-        audio_s3_key = f"{job.id}.{ext}"
         await _promote_staged_upload(staged, bucket=AUDIO_BUCKET, key=audio_s3_key)
 
         # Generate pre-signed S3 GET URL (10 min validity)
@@ -2136,6 +2160,10 @@ async def upload_audio(
                 "audio_duration_seconds": upload_duration_seconds,
                 "deepgram_mode": "pull",
             },
+        )
+        # A recording made on the web is WebM, which iOS cannot play back.
+        await stored_files.request_listening_copies(
+            audio_files, queue_name=DEEPGRAM_TRANSCRIPTION_QUEUE
         )
 
         log_event(
@@ -2188,8 +2216,9 @@ async def _stage_shared_conversation(
     ``MAX_CONVERSATION_MESSAGES``. Texts share one ceiling with a shared note,
     ``MAX_SHARED_TEXT_LENGTH`` over the whole selection; each voice note meets the
     checks of a single shared voice note. A voice note is moved under
-    ``shared-audio/<user>/conversation/<selection hash>/``: the account sweep
-    covers it, and the Deepgram worker deletes it once its words are stored.
+    ``shared-audio/<user>/conversation/<selection hash>/``, where it stays: the
+    library row lists it so the app can play it back (task-641), and the purges
+    delete it with the save or the account.
     """
     from media_summarizer.core.media_ingestion.conversation import (
         MAX_CONVERSATION_MESSAGES,
@@ -2933,6 +2962,105 @@ async def get_media_raw_content(
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Failed to retrieve raw content",
+        )
+    finally:
+        reset_log_context(token)
+
+
+# ---------- Stored file endpoint ----------
+
+
+class MediaFile(BaseModel):
+    url: str = Field(
+        ...,
+        description=(
+            "Presigned S3 GET, served inline with the original name and the exact "
+            "Content-Type. Valid for `expires_in_seconds`; ask the route again on a 403."
+        ),
+    )
+    file_name: str = Field(..., description="The file's name as the user sent it")
+    content_type: str = Field(..., description="MIME type of the bytes behind `url`")
+    kind: StoredFileKind = Field(..., description="document, image, text or audio")
+
+
+class MediaFilesResponse(BaseModel):
+    media_item_id: str
+    files: List[MediaFile] = Field(
+        ...,
+        description=(
+            "One entry for an import or a shared voice note; one per voice note, in "
+            "the conversation's order, for a shared conversation."
+        ),
+    )
+    expires_in_seconds: int
+
+
+@router.get("/{media_item_id}/file", response_model=MediaFilesResponse)
+async def get_media_file(
+    media_item_id: str,
+    current_user: AuthUser = Depends(get_current_user),
+):
+    """Links to the file(s) the user sent with this save (task-641).
+
+    The original, as sent: the apps open a document, an image or a text with what
+    the device has and play an audio themselves. An audio in a container iOS
+    cannot play (Ogg/Opus, WebM, AMR) is served as its AAC listening copy once the
+    worker has produced it, and as the original until then.
+
+    404 for a media of another account, a deleted one, or one with no file (a
+    link, a shared text): the same answer for all three, as everywhere under
+    ``/api/media``.
+    """
+    token = bind_log_context(user_id=current_user.id, media_item_id=media_item_id)
+    try:
+        record = await get_media_for_user(media_item_id, current_user.id)
+        if not record.stored_files:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="This media item has no file",
+            )
+        served = await stored_files.served_files(record.stored_files)
+        log_event(
+            logger,
+            logging.INFO,
+            "media.file.served",
+            "Stored file links signed",
+            media_item_id=media_item_id,
+            file_count=len(served),
+            file_kind=served[0].kind.value,
+            listening_copies=sum(
+                1 for entry in served if entry.content_type == stored_files.LISTENING_COPY_CONTENT_TYPE
+            ),
+        )
+        return MediaFilesResponse(
+            media_item_id=media_item_id,
+            files=[
+                MediaFile(
+                    url=entry.url,
+                    file_name=entry.file_name,
+                    content_type=entry.content_type,
+                    kind=entry.kind,
+                )
+                for entry in served
+            ],
+            expires_in_seconds=stored_files.FILE_URL_EXPIRATION_SECONDS,
+        )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        log_event(
+            logger,
+            logging.ERROR,
+            "media.file.failed",
+            "Failed to sign the stored file links",
+            media_item_id=media_item_id,
+            error_type=type(exc).__name__,
+            error_code="MEDIA_FILE_FAILED",
+            exc_info=exc,
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Failed to retrieve the media file",
         )
     finally:
         reset_log_context(token)

@@ -29,10 +29,11 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Sequence
 
 from media_summarizer.core.models.processing_job import JobStatus, ProcessingJob
 from media_summarizer.core.models.user_media import (
+    StoredFile,
     UserMediaRecord,
     UserMediaStatus,
     new_media_item_id,
@@ -123,6 +124,7 @@ async def save_media_for_user(
     job_id: Optional[str] = None,
     processing_status: Optional[UserMediaStatus] = UserMediaStatus.PENDING,
     origin_url: Optional[str] = None,
+    stored_files: Sequence[StoredFile] = (),
 ) -> str:
     """Persist the durable library row for a save. Returns its ``media_item_id``.
 
@@ -132,6 +134,9 @@ async def save_media_for_user(
     ``title`` and ``title_label_key`` are the two halves of one decision made by
     `derive_stored_title`: a real title, or the key of the label the app renders
     with the save date (task-400). Exactly one of them is set.
+
+    ``stored_files`` are the files the user sent with this save, already at their
+    canonical keys (task-641): the row is what serves and purges them.
 
     Raises:
         DurableMediaWriteError: the row could not be written. Callers on the save
@@ -179,6 +184,7 @@ async def save_media_for_user(
         language=language,
         folder_id=resolved_folder_id,
         origin_url=origin_url,
+        stored_files=list(stored_files),
         saved_at=now,
         updated_at=now,
         processing_status=processing_status,

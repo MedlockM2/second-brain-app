@@ -72,7 +72,9 @@ from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 from boto3.dynamodb.conditions import Attr, Key
 
 from media_summarizer.core.models.processing_job import ProcessingJob
+from media_summarizer.core.models.user_media import StoredFile
 from media_summarizer.core.services import media_purge_service, search_indexing
+from media_summarizer.core.services import stored_files as stored_file_store
 from media_summarizer.utils import database_async, s3, user_media
 from media_summarizer.utils.env import required_env
 from media_summarizer.utils.logging_config import log_event
@@ -208,6 +210,9 @@ class _Inventory:
     # copies the first one's locator), so it is deleted with the content and never
     # with a save.
     cover_locators: Dict[str, Set[str]]
+    # The files the account's saves list (task-641), by key: two shares of one
+    # voice note list the same object, which is deleted once.
+    stored_files: Dict[str, StoredFile]
 
 
 async def _collect_inventory(user_id: str) -> _Inventory:
@@ -219,7 +224,10 @@ async def _collect_inventory(user_id: str) -> _Inventory:
     for job in jobs:
         if job.media_key:
             media_keys.add(job.media_key)
+    stored_files: Dict[str, StoredFile] = {}
     for record in library:
+        for stored in record.stored_files:
+            stored_files.setdefault(stored.key, stored)
         if not record.media_key:
             continue
         media_keys.add(record.media_key)
@@ -241,6 +249,7 @@ async def _collect_inventory(user_id: str) -> _Inventory:
         media_keys=media_keys,
         bug_report_attachment_keys=attachment_keys,
         cover_locators=cover_locators,
+        stored_files=stored_files,
     )
 
 
@@ -387,6 +396,15 @@ async def _purge_media_objects(
         *(purge_content(media_key) for media_key in sorted(inventory.media_keys)),
     ):
         report.merge(counts)
+
+    # The files the account's saves list, with their listening copies (task-641).
+    # Account level: only this account's saves can list them. Named on the rows
+    # rather than found through a job, because a job expires after 90 days and an
+    # uploaded file does not.
+    report.add(
+        "stored_file_objects_deleted",
+        await stored_file_store.delete_stored_files(inventory.stored_files.values()),
+    )
 
     # Share-extension audio is staged outside any job prefix and survives a job
     # that never completed, so it is swept per user rather than per job. Account

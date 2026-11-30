@@ -133,6 +133,7 @@ codes. Reading, organising and consulting available results remain accessible.
 7. `DELETE /api/media/{media_item_id}`
 8. `PATCH /api/media/{media_id}`
 9. `POST /api/chat/conversations`, `GET /api/chat/conversations?scope=&scope_id=`, `GET /api/chat/conversations/{conversation_id}`, `DELETE /api/chat/conversations/{conversation_id}`, `POST /api/chat/conversations/{conversation_id}/turns`, `POST /api/chat/conversations/{conversation_id}/turns/{turn_id}/stop` (see "Chat conversations")
+10. `GET /api/media/{media_item_id}/file` (see "2b) GET /api/media/{media_item_id}/file")
 
 Authentication:
 - all endpoints require authenticated user context (Cognito access token, verified by the shared dependency; see `AUTHENTICATION_SETUP.md`)
@@ -353,6 +354,12 @@ job language, declared job/extraction language and library metadata. Placeholder
 `media_item.origin_url` is the page a note saved from the browser extension was selected on, and
 null for anything else (see "Shared text and the page it came from" below).
 
+`media_item.file_kind` says whether this save holds a file the user sent, and what it is:
+`document`, `image`, `text` or `audio`, or `null` for a save with none (a link, a shared text, a
+conversation without voice notes). It carries no link: the app shows the way to the file from it
+and asks `GET /api/media/{media_item_id}/file` when the reader opens it (task-641). A shared
+conversation with voice notes is `audio`.
+
 `media_item.title` is the `title` attribute of the durable `user_media` row, i.e. the exact value
 `GET /api/media` returns for the same item — the detail header and the list vignette read one field,
 not two. It is nullable: nothing the source exposed survived the derivation rules
@@ -421,6 +428,54 @@ not part of this contract**: it is served only by the operational
 `GET /jobs/{job_id}` router and is absent from every library response. The
 provider's own wording is never persisted; it reaches CloudWatch through
 `exc_info` on the worker's terminal log event.
+
+### 2b) GET /api/media/{media_item_id}/file
+
+The file(s) the user sent with this save, as they sent them (task-641): the apps open a document,
+an image or a text with what the device already has — QuickLook on iOS, the app that reads it on
+Android, the browser on the web — and play an audio themselves.
+
+Response (`MediaFilesResponse`):
+```json
+{
+  "media_item_id": "mi_3f2a…",
+  "files": [
+    {
+      "url": "https://<audio bucket>.s3.amazonaws.com/shared-audio/…/0.ogg.listen.m4a?X-Amz-…",
+      "file_name": "PTT-20261127-WA0003.m4a",
+      "content_type": "audio/mp4",
+      "kind": "audio"
+    }
+  ],
+  "expires_in_seconds": 21600
+}
+```
+
+- **Which files.** One entry for an imported document, text or image (photo, shared file or image
+  included), for the PDF a shared link answered, for an imported or recorded audio and for a shared
+  voice note; one per voice note, **in the conversation's order**, for a shared conversation. The
+  files are named on the save's `user_media` row (`stored_files`), written when the save is
+  created; a save made before task-641 has none.
+- **The link.** A presigned S3 `GET`, nothing public: neither bucket nor object is ever opened.
+  The signature carries `response-content-disposition: inline` with the original name (an ASCII
+  `filename` and the exact UTF-8 `filename*`) and `response-content-type` with the exact MIME type,
+  derived from the extension the import accepted. Signed by the API's Lambda role, which has
+  `s3:GetObject` on both buckets (`iam_lambda.tf`). Valid **6 hours**
+  (`FILE_URL_EXPIRATION_SECONDS`, `core/services/stored_files.py`): a player streams with Range
+  requests that all carry the same URL, and the longest audio one import admits lasts 240 minutes.
+  S3 ends it earlier when the role's temporary credentials expire first; on a `403` the client asks
+  this route again.
+- **Listening copy.** iOS plays neither Ogg/Opus nor WebM, Safari does not play Ogg/Opus reliably,
+  and AMR plays nowhere reliably — a WhatsApp voice note is Ogg/Opus and the web app records WebM.
+  An audio stored as `.ogg`, `.opus`, `.webm` or `.amr` therefore gets an AAC copy next to it,
+  `<original key>.listen.m4a`, produced by the Deepgram worker on a message of its own, best-effort
+  and without any budget charge. Once it exists the route serves it (`audio/mp4`, the original name
+  with `.m4a`); until then, or if it could not be made, the original. Every other audio is served as
+  stored.
+- **Errors.** `404` for a media of another account, a deleted one, or one with no file — the same
+  answer for the three, as everywhere under `/api/media`.
+- **Deletion.** The files and their listening copies go with the save (the purge cascade, once no
+  remaining save lists the same key) and with the account.
 
 ### 3) POST /api/artifacts
 
@@ -1407,8 +1462,9 @@ With any, the endpoint moves each voice note under
 line per voice note on the beta budget (budget parts `voice1`, `voice2`, …, each bounded by its
 probed duration), writes the ordered plan to `<job_id>.conversation.json` in the transcript bucket
 and enqueues the Deepgram worker with `conversation_plan_s3_key`. The worker transcribes the voice
-notes one request each, stores the assembled text as `<job_id>.txt`, settles each request on what
-Deepgram billed, then deletes the voice notes: the media keeps their words, not their audio.
+notes one request each, stores the assembled text as `<job_id>.txt` and settles each request on what
+Deepgram billed. The voice notes stay where the endpoint put them: the save lists them, and
+`GET /api/media/{media_item_id}/file` serves them in order (task-641).
 
 **Client side (iOS).** `expo-share-intent` is patched (`mobile/patches/expo-share-intent+6.1.1.patch`)
 so the share extension writes a share once every attachment has been read, in attachment order. A

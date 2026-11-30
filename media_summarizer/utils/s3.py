@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 import mimetypes
 import os
-from typing import Any, BinaryIO, Dict, List, Optional, Sequence, Tuple
+from typing import Any, AsyncGenerator, BinaryIO, Dict, List, Optional, Sequence, Tuple
 
 from media_summarizer.utils.database_async import AWS_REGION
 from media_summarizer.utils.logging_config import log_event
@@ -428,6 +428,62 @@ async def generate_presigned_urls(
                 )
                 results.append(None)
     return results
+
+
+async def generate_presigned_downloads(
+    items: Sequence[Tuple[str, str, str, str]], expiration: int
+) -> List[str]:
+    """Sign GETs that tell the client what it is receiving (task-641).
+
+    Each item is ``(bucket, key, content_type, content_disposition)``. The two
+    headers are put in the signature as ``response-content-type`` and
+    ``response-content-disposition``, so S3 answers with them whatever was
+    stored on the object, and a client cannot change them without breaking the
+    signature. Unlike :func:`generate_presigned_urls`, a failure raises: a file
+    route that cannot sign has nothing to answer.
+    """
+    if not items:
+        return []
+    urls: List[str] = []
+    try:
+        async with session.create_client("s3", **_client_kwargs()) as s3:
+            for bucket, key, content_type, content_disposition in items:
+                urls.append(
+                    await s3.generate_presigned_url(
+                        "get_object",
+                        Params={
+                            "Bucket": bucket,
+                            "Key": key,
+                            "ResponseContentType": content_type,
+                            "ResponseContentDisposition": content_disposition,
+                        },
+                        ExpiresIn=expiration,
+                    )
+                )
+    except Exception as e:
+        _raise_s3_error(operation="generate_presigned_downloads", exc=e)
+    return urls
+
+
+async def stream_object(
+    bucket: str, key: str, chunk_size: int = 1024 * 1024
+) -> AsyncGenerator[bytes, None]:
+    """Yield an object's body chunk by chunk, never holding it whole.
+
+    For a consumer that hands the bytes on (a pipe, a hash) and must stay within
+    a Lambda's memory whatever the object's size.
+    """
+    async with session.create_client("s3", **_client_kwargs()) as s3:
+        response = await s3.get_object(Bucket=bucket, Key=key)
+        body = response["Body"]
+        try:
+            while True:
+                chunk = await body.read(chunk_size)
+                if not chunk:
+                    return
+                yield chunk
+        finally:
+            body.close()
 
 
 async def list_objects(

@@ -76,6 +76,79 @@ def build_folder_sort_key(folder_id: Optional[str], saved_at: datetime) -> str:
     return f"{folder_id or NO_FOLDER_SEGMENT}#{saved_at.isoformat()}"
 
 
+class StoredFileKind(str, Enum):
+    """What a file the user sent is, as the apps decide how to open it (task-641).
+
+    Stable values: they are returned by the API and stored on the row.
+    """
+
+    DOCUMENT = "document"
+    IMAGE = "image"
+    TEXT = "text"
+    AUDIO = "audio"
+
+
+class StoredFileBucket(str, Enum):
+    """Which bucket holds a stored file, by role rather than by name.
+
+    The row outlives any one environment's naming: the name is read from the
+    environment (``DOCUMENT_BUCKET``, ``AUDIO_BUCKET``) when the file is served or
+    deleted.
+    """
+
+    DOCUMENTS = "documents"
+    AUDIO = "audio"
+
+
+class StoredFile(BaseModel):
+    """One file the user sent with this save, kept as they sent it (task-641).
+
+    Written once by the create path, alongside the row: an imported document,
+    text or image, a recorded or imported audio, a shared voice note, each voice
+    note of a shared conversation in its order, the PDF a shared link answered.
+    Nothing else names these objects durably -- the processing job that knows
+    them expires after 90 days -- so this is what the file route serves and what
+    the purges delete.
+    """
+
+    bucket: StoredFileBucket
+    key: str
+    #: The name the file had on the user's device, which the download carries.
+    file_name: str
+    #: The MIME type of the bytes as stored, which the download carries.
+    content_type: str
+    kind: StoredFileKind
+
+    def to_dynamodb_item(self) -> Dict[str, str]:
+        return {
+            "bucket": self.bucket.value,
+            "key": self.key,
+            "file_name": self.file_name,
+            "content_type": self.content_type,
+            "kind": self.kind.value,
+        }
+
+
+def parse_stored_files(raw: Any) -> List[StoredFile]:
+    """The ``stored_files`` attribute of a raw row, the entries this reader knows.
+
+    Tolerant like the rest of ``from_dynamodb_item``: an entry in a shape this
+    reader does not know is dropped rather than making the row unreadable. Used
+    directly by the purge stream, which holds the raw image and not a record.
+    """
+    if not isinstance(raw, list):
+        return []
+    files: List[StoredFile] = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            files.append(StoredFile(**entry))
+        except ValueError:
+            continue
+    return files
+
+
 class ReviewBlurb(BaseModel):
     """The triage card: what this is, and what is in it.
 
@@ -135,6 +208,11 @@ class UserMediaRecord(BaseModel):
     # what *this* user was reading, so no mirror or duplicate finalisation may
     # copy it across accounts.
     origin_url: Optional[str] = None
+    # The files the user sent with this save, in their order (task-641). Empty for
+    # a link, a shared text or anything else the pipeline fetched itself. Written
+    # by the create path only; a deduplicated save of the same file carries the
+    # same keys, because they are derived from the content.
+    stored_files: List[StoredFile] = Field(default_factory=list)
 
     # --- mirrored generated content (task-323) --------------------------------
     # The triage card of the ``review_blurb`` artifact, copied here when that
@@ -220,6 +298,8 @@ class UserMediaRecord(BaseModel):
         for key, value in optional.items():
             if value is not None and value != "":
                 item[key] = value
+        if self.stored_files:
+            item["stored_files"] = [f.to_dynamodb_item() for f in self.stored_files]
         return item
 
     @classmethod
@@ -261,5 +341,7 @@ class UserMediaRecord(BaseModel):
         blurb = payload.get("review_blurb")
         if blurb is not None and not isinstance(blurb, dict):
             payload.pop("review_blurb", None)
+
+        payload["stored_files"] = parse_stored_files(payload.get("stored_files"))
 
         return cls(**payload)

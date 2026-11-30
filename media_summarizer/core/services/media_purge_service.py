@@ -52,6 +52,11 @@ Where each key a job carries lands, and why (task-432)
 - The per-job document prefix in ``DOCUMENT_BUCKET`` — **account**, by
   construction: only an upload writes there, and an upload's job carries no
   ``media_key``.
+- The files the user sent, as the library row lists them (``stored_files``,
+  task-641) — **account**, and per object: :func:`purge_stored_files` deletes a
+  file, with its listening copy, once no remaining save lists its key. The row
+  is their only durable name; the job-keyed sweeps above stop finding them the
+  day the job expires.
 
 An artifact is deleted at the same two levels since task-394, and the difference is
 who paid for the object:
@@ -75,6 +80,8 @@ from media_summarizer.core.models.media_artifact import (
     build_content_scope_key,
     build_scope_key,
 )
+from media_summarizer.core.models.user_media import StoredFile
+from media_summarizer.core.services import stored_files as stored_file_store
 from media_summarizer.utils import (
     media_artifacts,
     media_idempotence,
@@ -131,6 +138,49 @@ async def content_holders(
         if row.user_id != ignore_user_id
         and (ignore_save is None or (row.user_id, row.media_item_id) != ignore_save)
     ]
+
+
+# ---------------------------------------------------------------------------
+# Files the user sent
+# ---------------------------------------------------------------------------
+
+
+async def purge_stored_files(
+    files: Iterable[StoredFile],
+    *,
+    media_key: str,
+    ignore_save: Tuple[str, str],
+) -> Dict[str, int]:
+    """Delete the files a swept save listed, unless another save still lists them.
+
+    Task-641. A file the user sent is named on the library row
+    (``UserMediaRecord.stored_files``), and that is the only durable name it has:
+    the job that also knew it expires after 90 days. Its listening copy goes with
+    it (``stored_files.delete_stored_files``).
+
+    The holder test is on the *key*, not on the content: two uploads of the same
+    document share a ``media_key`` but each has its own object under its own job,
+    while two shares of the same voice note record the very same object. A save
+    inside its grace window still lists its files and therefore keeps them, which
+    is what makes it restorable.
+    """
+    listed = list(files)
+    if not listed:
+        return {}
+    holders = await content_holders(media_key, ignore_save=ignore_save)
+    still_listed = {stored.key for row in holders for stored in row.stored_files}
+    orphaned = [stored for stored in listed if stored.key not in still_listed]
+
+    counts: Dict[str, int] = {}
+    if len(orphaned) < len(listed):
+        _bump(counts, "stored_files_kept_still_listed", len(listed) - len(orphaned))
+    if orphaned:
+        _bump(
+            counts,
+            "stored_file_objects_deleted",
+            await stored_file_store.delete_stored_files(orphaned),
+        )
+    return counts
 
 
 # ---------------------------------------------------------------------------

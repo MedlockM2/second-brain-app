@@ -49,7 +49,7 @@ from media_summarizer.core.models.ingestion_failures import (
     TransientIngestionFailure,
 )
 from media_summarizer.core.models.processing_job import JobStatus
-from media_summarizer.core.services import beta_budget, budget_guard
+from media_summarizer.core.services import beta_budget, budget_guard, stored_files
 from media_summarizer.core.services.budget_guard import (
     BudgetBusyError,
     BudgetCall,
@@ -66,6 +66,7 @@ from media_summarizer.utils.logging_config import (
     log_event,
     reset_log_context,
 )
+from media_summarizer.workers.transcription import listening_copy
 
 logger = logging.getLogger(__name__)
 
@@ -739,6 +740,13 @@ async def publish_failure_event(
 
 
 async def process_deepgram_message(message_body: Dict[str, Any]) -> None:
+    # Not a transcription: the listening copy of a stored audio (task-641), sent
+    # on this queue because this worker's image is the one that carries ffmpeg.
+    listening_copy_source = message_body.get(stored_files.LISTENING_COPY_MESSAGE_FIELD)
+    if listening_copy_source:
+        await listening_copy.produce_listening_copy(str(listening_copy_source))
+        return
+
     job_id = message_body.get("job_id")
     audio_url = message_body.get("audio_url")
     audio_s3_key = message_body.get("audio_s3_key")
@@ -1087,8 +1095,8 @@ async def _process_conversation(
     The plan the orchestrator stored lists the messages in selection order. Each
     voice note is its own request under its own budget part; every call stays open
     until the assembled text is stored on the job (rule 5), then each is settled
-    on what Deepgram billed for it. Once the event is out, the voice notes are
-    deleted: the conversation keeps their words, never their audio.
+    on what Deepgram billed for it. The voice notes stay where the endpoint put
+    them: the library row lists them, and the app plays them back (task-641).
     """
     from media_summarizer.utils import database_async
 
@@ -1193,19 +1201,6 @@ async def _process_conversation(
             "transcription_metadata": transcription_metadata,
         },
     )
-
-    for key in voice_keys:
-        try:
-            await s3.delete_object(AUDIO_BUCKET, key)
-        except Exception as exc:  # noqa: BLE001 - the account sweep still covers it
-            log_event(
-                logger,
-                logging.WARNING,
-                "transcription.conversation_voice_not_deleted",
-                "Voice note of a transcribed conversation could not be deleted",
-                job_id=job_id,
-                exc_info=exc,
-            )
 
     log_event(
         logger,

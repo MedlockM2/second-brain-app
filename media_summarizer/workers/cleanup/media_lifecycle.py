@@ -54,6 +54,7 @@ from media_summarizer.core.models.media_artifact import (
     build_content_scope_key,
     build_scope_key,
 )
+from media_summarizer.core.models.user_media import StoredFile, parse_stored_files
 from media_summarizer.core.services import (
     media_purge_service,
     search_indexing,
@@ -114,6 +115,7 @@ async def purge_media_item(
     media_key: str,
     last_job_id: Optional[str] = None,
     thumbnail_url: Optional[str] = None,
+    stored_files: Iterable[StoredFile] = (),
 ) -> Dict[str, int]:
     """Destroy one save and content no remaining save references.
 
@@ -161,6 +163,16 @@ async def purge_media_item(
                 else []
             ),
             cover_locators=[thumbnail_url] if thumbnail_url else [],
+        )
+    )
+
+    # The files the user sent, and their listening copies (task-641): named on the
+    # swept row only, and gated per key rather than per content.
+    counts.update(
+        await media_purge_service.purge_stored_files(
+            stored_files,
+            media_key=media_key,
+            ignore_save=(user_id, media_item_id),
         )
     )
 
@@ -223,6 +235,7 @@ async def _handle_removed_row(record: Dict[str, Any]) -> str:
             thumbnail_url=(
                 str(item["thumbnail_url"]) if item.get("thumbnail_url") else None
             ),
+            stored_files=parse_stored_files(item.get("stored_files")),
         )
     except Exception as exc:
         log_event(

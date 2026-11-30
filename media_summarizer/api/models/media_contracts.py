@@ -21,7 +21,7 @@ from media_summarizer.core.models.failure_codes import MediaFailureCode
 # The blurb shape is the domain one, not a copy of it: ``MediaSearchItem`` already
 # serves ``user_media.review_blurb`` verbatim on the list endpoint, and a second
 # two-field model here would be free to drift from the one the mirror writes.
-from media_summarizer.core.models.user_media import ReviewBlurb
+from media_summarizer.core.models.user_media import ReviewBlurb, StoredFileKind
 
 
 class MediaType(str, Enum):
@@ -265,6 +265,11 @@ class MediaItemContract(BaseModel):
         ...,
         description="Current folder of this save, including the default folder ID; null if unassigned.",
     )
+    # What the file the user sent with this save is -- `document`, `image`,
+    # `text`, `audio` -- or null when the save has none: a link, a shared text
+    # (task-641). Enough for the app to show the way to the file; the link itself
+    # is signed on demand by GET /api/media/{media_item_id}/file, never here.
+    file_kind: Optional[StoredFileKind] = None
     # No artifact projection here on purpose (task-270): a scope now holds a
     # timestamped *history*, so "the artifact of this type" no longer exists.
     # The AI tab reads GET /api/artifacts?scope=media&scope_id=... which returns
