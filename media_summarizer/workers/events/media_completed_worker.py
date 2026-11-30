@@ -17,6 +17,10 @@ Media completed events consumer -- content ledger close, per-save preparation, i
   (task-414), so a foreign media is already translated when it is
   first opened. Enqueue only, through the same atomic reservation as
   ``/raw-content``; the translation runs in ``transcript_translation_worker``.
+- Draws the cover of a delivered article, note, text file or audio that has no
+  image (task-645, ``drawn_covers``): this is where every one of them ends,
+  including a shared note, which completes inside the API's orchestrator where
+  Pillow is not installed.
 - Closes the import on the beta budget (task-549, rule 5 of the task-547
   decision), since this is where every ingestion path ends: a failed import hands
   back every attempt it still holds, the provider cost of calls that may have been
@@ -34,6 +38,7 @@ import json
 import logging
 from typing import Any, Dict, Optional
 
+from media_summarizer.core.services.drawn_covers import attach_drawn_cover
 from media_summarizer.core.services.push_notification_dispatch import (
     enqueue_media_ready_notification,
 )
@@ -387,6 +392,16 @@ async def process_event(message: Dict[str, Any]) -> None:
         ):
             raise RuntimeError("Could not dispatch saved-media indexing")
         await _trigger_review_blurb(media_item_id=row.media_item_id, user_id=row.user_id)
+
+    # A delivered article, note, text file or audio with no image gets a drawn
+    # cover (task-645), before the "ready" push so the item it opens has it.
+    # Never raises, and a no-op on a redelivery: the job's cover is set under a
+    # condition that it has none.
+    await attach_drawn_cover(
+        job=canonical_job,
+        saves=list(saves.values()),
+        transcription_s3_key=transcription_s3_key,
+    )
 
     if canonical_job and canonical_job.user_id:
         # The library id again, and for a second reason: it is what the tap on the

@@ -16,16 +16,26 @@ sides, so a 16:9 thumbnail becomes 640x360 and a 9:16 reel cover becomes
 360x640. The crop to the tile's ratio is the client's job (``contentFit:
 "cover"``), which keeps this side free of any layout decision.
 
-**One exception, and only one: a rendered document page** (``capture_document_page``,
-task-344). That principle was written for a cover that already exists with
-someone else's framing -- a re-hosted Instagram thumbnail, a user's photo --
-where cropping destroys information we did not create. A page render has no
-pre-existing framing: we choose the raster region, so choosing it *is* the
-render, and the owner's decision on task-343 §6.2 is to choose the **top** 16:9
-band server-side. The stored derivative is then exactly ``COVER_TILE_WIDTH`` x
-``COVER_TILE_HEIGHT``, which makes the clients' ``contentFit="cover"`` an exact
-fit: every component that renders a cover inherits the framing, including the
-next one somebody writes.
+**One exception: an image the server produces itself** (``capture_document_page``).
+That principle was written for a cover that already exists with someone else's
+framing -- a re-hosted Instagram thumbnail, a user's photo -- where cropping
+destroys information we did not create. An image we produce has no pre-existing
+framing: we choose the region, so choosing it *is* the render, and the owner's
+decision on task-343 §6.2 is the **top** 16:9 band, framed server-side. The
+stored derivative is then exactly ``COVER_TILE_WIDTH`` x ``COVER_TILE_HEIGHT``,
+which makes the clients' ``contentFit="cover"`` an exact fit: every component that
+renders a cover inherits the framing, including the next one somebody writes.
+
+Two families of such images go through it:
+
+- **a rendered document page** (task-344): the first-page render LlamaParse
+  returns for a PDF, a DOCX or a PPTX, and the first-sheet grid ``sheet_preview``
+  draws for a spreadsheet;
+- **a drawn cover** (task-645, ``drawn_covers``): the article page, the note page
+  and the sound card drawn for a delivered article, note, text file or audio that
+  has no image. Their rule: only where no image exists -- one is never replaced
+  -- only for a delivered media, and no drawing at all rather than a missing-glyph
+  box when the embedded font (``drawing_font``) lacks a character.
 """
 
 from __future__ import annotations
@@ -330,12 +340,15 @@ async def capture_document_page(
     *,
     page_image: bytes,
     media_item_id: Optional[str],
+    source: str = "document_page",
 ) -> Optional[str]:
-    """Store a rendered document page as the media's cover (task-344).
+    """Store an image the server produced as the media's cover (task-344, task-645).
 
-    ``page_image`` is the render of page 1: the full-page screenshot of the
+    ``page_image`` is the render of page 1 -- the full-page screenshot of the
     LlamaParse job for a PDF, a DOCX or a PPTX, or the drawn first-sheet grid for
-    a spreadsheet. It is framed to the top 16:9 band and stored at the same
+    a spreadsheet -- or a drawn cover, which ``source`` names in the log
+    (``article_page``, ``note_page``, ``sound_card``). It is framed to the top
+    16:9 band and stored at the same
     ``covers/{media_item_id}.jpg`` as every other cover -- one object per library
     row, so a re-ingestion overwrites in place and there is no second field and no
     second bucket to read.
@@ -356,9 +369,9 @@ async def capture_document_page(
             logger,
             logging.INFO,
             EVENT_CAPTURED,
-            "Media cover built from a rendered document page",
+            "Media cover built from an image the server produced",
             media_item_id=media_item_id,
-            source="document_page",
+            source=source,
             bytes_stored=len(jpeg),
         )
     return locator

@@ -706,6 +706,40 @@ async def update_processing_job(job: ProcessingJob) -> ProcessingJob:
         raise
 
 
+async def set_processing_job_media_image_if_absent(job_id: str, media_image: str) -> bool:
+    """Give a job its cover unless it already has one. True when this call set it.
+
+    One attribute, one condition, unlike :func:`update_processing_job`, which
+    rewrites the whole snapshot it was handed: the caller is the completion-event
+    consumer (task-645), which runs after the pipeline and must neither clobber a
+    concurrent write nor replace an image a worker found. The condition is also
+    what makes a redelivered event a no-op. False as well when the job is gone.
+    """
+    session = get_session()
+    async with session.resource("dynamodb", **_dynamodb_client_kwargs()) as dynamodb:
+        table = await dynamodb.Table(PROCESSING_JOBS_TABLE)
+        try:
+            await table.update_item(
+                Key={"id": job_id},
+                UpdateExpression="SET #image = :image",
+                ExpressionAttributeNames={"#image": "media_image"},
+                ExpressionAttributeValues={":image": media_image, ":empty": ""},
+                ConditionExpression=(
+                    "attribute_exists(id) AND (attribute_not_exists(#image) OR #image = :empty)"
+                ),
+            )
+        except ClientError as e:
+            if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+                return False
+            raise
+    _log_dynamodb_success(
+        "set_processing_job_media_image_if_absent",
+        table=PROCESSING_JOBS_TABLE,
+        job_id=job_id,
+    )
+    return True
+
+
 async def delete_processing_job(job_id: str) -> bool:
     """Delete a processing job from DynamoDB."""
     try:

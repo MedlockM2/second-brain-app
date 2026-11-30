@@ -486,6 +486,24 @@ async def stream_object(
             body.close()
 
 
+async def read_object_prefix(bucket: str, key: str, max_bytes: int) -> bytes:
+    """The first ``max_bytes`` of an object, through one Range GET.
+
+    For a reader that needs the opening of a text -- a cover's first lines -- and
+    must not pull a whole transcript to get it.
+    """
+    try:
+        async with session.create_client("s3", **_client_kwargs()) as s3:
+            response = await s3.get_object(
+                Bucket=bucket, Key=key, Range=f"bytes=0-{max(0, max_bytes - 1)}"
+            )
+            async with response["Body"] as body:
+                return await body.read()
+    except Exception as e:
+        _raise_s3_error(operation="read_object_prefix", exc=e, bucket=bucket, key=key)
+        raise
+
+
 async def list_objects(
     bucket: str, prefix: Optional[str] = None, max_keys: int = 1000
 ) -> List[Dict[str, Any]]:
