@@ -35,6 +35,16 @@ Last verified against codebase: 2026-09-09 (task-383: the author's description i
 
 **Source type**: `web_article` — a recognised type since task-392, decided by
 `classify_source_type` on its own criterion, not the last `else` of the chain.
+**Also read here**: a known platform's page that no platform worker serves — a YouTube
+channel, playlist or search, an Instagram, X or TikTok profile, a TikTok photo post, a
+subreddit, a Spotify track, a Facebook page or event (`classifiers.py::_web_page`). A
+link is refused for its safety only (`docs/URL_SAFETY_POLICY.md`), never for its shape:
+an allowlist of shapes is always one shape behind, and on 2026-11-24 it refused a
+Facebook share link the posts actor reads (owner decision of 2026-11-30). For those
+pages the URL keeps its query (`?list=` is the playlist). What the reader gets decides:
+the page as the extension sent it, the page the site serves, or a failed import when the
+site serves its sign-in or consent page (below) — never that page summarised as the
+user's content.
 **Reader (shared)**: `media_summarizer/infrastructure/resolvers/trafilatura_article_resolver.py`
 (`ArticleContentFetcherPort`, defined in `core/ports/article_content.py`)
 **Two callers, one reader**:
@@ -118,7 +128,17 @@ no extra request) and hands the page to the **web page render worker** when eith
   **200**: on 2026-11-11 a news site served its Fastly "Client Challenge" to the API's
   fetch, and before this check its "JavaScript is disabled in your browser" was stored,
   summarised and translated as the article. Nothing of a challenge is kept -- no text, no
-  title, no cover -- and the browser worker gets the page;
+  title, no cover -- and the browser worker gets the page. A **sign-in page** is one too
+  (`sign_in_form`): a password field and a request to sign in (`Log in`, `Se connecter`,
+  `Connexion`, `Anmelden`...) within the same 200 words;
+- **the site redirected the reader to its sign-in or consent page**
+  (`core/web_page.py::sign_in_redirect`, kinds `consent_redirect` and
+  `sign_in_redirect`): the download ended on a `consent.` host, a `login.`, `signin.` or
+  `accounts.` host, or a path segment `login`, `login.php`, `signin`, `sign-in`,
+  `sign_in` or `authwall`, when the link itself was not such a page. Measured from a
+  French address on 2026-11-30: a YouTube channel or playlist lands on
+  `consent.youtube.com`, "Avant d'accéder à YouTube", 374 words of cookie policy that
+  the word ceiling above lets through. Recognised by where it lands, never by the site;
 - **the site refused the static reader with a 401, 402 or 403**
   (`trafilatura_article_resolver.py::_refused_page`, render reason
   `http_access_refused:<status>`). The static request is always made first, and an edge
@@ -150,8 +170,9 @@ code plus Chromium; 2 GB memory, 2 GB `/tmp`, 300 s).
    browser is shown as a challenge -- with a 200, or a 4xx whose body is a challenge -- is
    given `WEB_RENDER_CHALLENGE_WAIT_SECONDS` (15 s) to run its checks and reload into the
    page, and is then read with the status of its last main-frame navigation; one that is
-   still a challenge fails the job (`SOURCE_ACCESS_BLOCKED`, `render_access_challenge`,
-   +`access_challenge` naming its kind). `external_call.succeeded` carries
+   still a challenge, or that ended on a sign-in or consent page (`sign_in_redirect`),
+   fails the job (`SOURCE_ACCESS_BLOCKED`, `render_access_challenge`, +`access_challenge`
+   naming its kind). `external_call.succeeded` carries
    `access_challenge` and `challenge_cleared`.
 2. Extract the text from the rendered DOM with the same trafilatura call as a static
    article, and the title, publisher and cover with the same metadata reader.
@@ -612,7 +633,7 @@ Measured on 2026-11-19 on a 269-comment thread: kaix 270 items for 0.0069 USD, a
 **Source type**: `facebook` (TASK-636)
 **Worker file**: `media_summarizer/workers/facebook_ingestion_worker.py`
 
-Every public Facebook link on `facebook.com`, `www.`, `m.`, `web.`, `mbasic.` or `fb.watch` goes through Apify, with or without the page the browser extension sent: Facebook shows AWS a login wall, and its share links do not resolve there. The URL is kept as given (tracking parameters aside). Videos: `/reel/<id>`, `/watch/?v=`, `/<x>/videos/…`, `fb.watch/<code>`, `/share/r/`, `/share/v/`. Posts: `/<x>/posts/…`, `/permalink.php`, `/story.php`, `/groups/<x>/posts|permalink/<id>`, `/share/p/`, `/photo/?fbid=`, `/photo.php?fbid=`, `/<x>/photos/…`. Anything else (page, profile or group alone, stories, events, marketplace) is refused with « Unsupported Facebook URL format. ».
+Every public Facebook video or post link on `facebook.com`, `www.`, `m.`, `web.`, `mbasic.` or `fb.watch` goes through Apify, with or without the page the browser extension sent: Facebook shows AWS a login wall, and its share links do not resolve there. The URL is kept as given (tracking parameters aside). Videos: `/reel/<id>`, `/watch/?v=`, `/<x>/videos/…`, `fb.watch/<code>`, `/share/r/`, `/share/v/`. Posts: `/<x>/posts/…`, `/permalink.php`, `/story.php`, `/groups/<x>/posts|permalink/<id>`, `/photo/?fbid=`, `/photo.php?fbid=`, `/<x>/photos/…`, and every other share link — `/share/p/`, a letter not seen yet, or none (`/share/<code>/`): the posts actor follows the code, from a photo to its post, and a video post goes on to the video actors. Anything else (page, profile or group alone, stories, events, marketplace) is read as a web page (see [Article](#article)): as the extension sent it, or ending at Facebook's sign-in wall.
 
 | Path | Order | Identifier | Extracts | Key env vars |
 |---|---|---|---|---|

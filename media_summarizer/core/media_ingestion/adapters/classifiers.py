@@ -47,16 +47,6 @@ _UNSUPPORTED_SCHEME_MESSAGE = (
     "Unsupported URL scheme. Only http:// and https:// are allowed."
 )
 _UNSUPPORTED_HOST_MESSAGE = "Unsupported URL host."
-_UNSUPPORTED_SPOTIFY_FORMAT_MESSAGE = "Unsupported Spotify URL format."
-_UNSUPPORTED_APPLE_FORMAT_MESSAGE = "Unsupported Apple Podcasts URL format."
-_UNSUPPORTED_DEEZER_FORMAT_MESSAGE = "Unsupported Deezer URL format."
-_UNSUPPORTED_YOUTUBE_FORMAT_MESSAGE = "Unsupported YouTube URL format."
-_UNSUPPORTED_INSTAGRAM_FORMAT_MESSAGE = "Unsupported Instagram URL format."
-_UNSUPPORTED_X_FORMAT_MESSAGE = "Unsupported X/Twitter URL format."
-_UNSUPPORTED_TIKTOK_FORMAT_MESSAGE = "Unsupported TikTok URL format."
-_UNSUPPORTED_REDDIT_FORMAT_MESSAGE = "Unsupported Reddit URL format."
-_UNSUPPORTED_FACEBOOK_FORMAT_MESSAGE = "Unsupported Facebook URL format."
-_UNSUPPORTED_TIKTOK_PHOTO_MESSAGE = "TikTok photo posts are not supported yet."
 _UNSAFE_URL_FORMAT_MESSAGE = "Unsupported unsafe URL format."
 _BLOCKED_DOMAIN_MESSAGE = "Blocked URL host by safety policy."
 _MAX_URL_LENGTH = 2048
@@ -200,19 +190,6 @@ def _is_instagram_video_path(path: str) -> bool:
     )
 
 
-def _is_tiktok_photo_path(path: str) -> bool:
-    """True for a photo/carousel post, which has no transcribable audio track.
-
-    Worth telling apart from an unsupported URL *format*: the link is perfectly
-    valid and the user has no way to turn it into a video, so the answer has to
-    name the real reason. An Instagram photo post *is* accepted since task-384 --
-    its slides are OCR'd -- and the same technique would apply here, but a TikTok
-    photo URL is refused before any worker sees it, which is a separate change.
-    """
-    parts = _path_segments(path)
-    return len(parts) >= 3 and parts[0].startswith("@") and parts[1] == "photo"
-
-
 def _is_tiktok_video_path(*, host: str, path: str) -> bool:
     # An unexpanded share link: the path is an opaque redirect code, so nothing
     # here can tell what it points at. Accept it and let the worker, which
@@ -249,9 +226,12 @@ def facebook_link_kind(*, host: str, path: str, query_params: dict[str, list[str
     Videos: ``/reel/<id>``, ``/watch/?v=<id>``, ``/<x>/videos/…``,
     ``fb.watch/<code>``, and the app's share links ``/share/r/`` and ``/share/v/``.
     Posts: ``/<x>/posts/…``, ``/permalink.php``, ``/story.php``,
-    ``/groups/<x>/posts|permalink/<id>``, ``/share/p/``, ``/photo/?fbid=``,
-    ``/photo.php?fbid=`` and ``/<x>/photos/…``. A page, a profile or a group on its
-    own, a story, an event, the marketplace and every other path are refused.
+    ``/groups/<x>/posts|permalink/<id>``, ``/photo/?fbid=``, ``/photo.php?fbid=``,
+    ``/<x>/photos/…``, and every other share link: ``/share/p/``, a share link
+    with a letter not seen yet, and one with none (``/share/<code>/``, refused on
+    2026-11-24 although the posts actor reads it). A page, a profile or a group on
+    its own, a story, an event, the marketplace and every other path are ``None``:
+    the classifier reads them as web pages.
     """
     parts = tuple(segment.lower() for segment in _path_segments(path))
     has = lambda key: bool((query_params.get(key) or [""])[0].strip())  # noqa: E731
@@ -260,8 +240,13 @@ def facebook_link_kind(*, host: str, path: str, query_params: dict[str, list[str
     if not parts:
         return None
     head = parts[0]
-    if head == "share" and len(parts) >= 3:
-        return {"r": FACEBOOK_VIDEO, "v": FACEBOOK_VIDEO, "p": FACEBOOK_POST}.get(parts[1])
+    if head == "share":
+        # The share button's links: the letter, when there is one, says what the
+        # code points at. Whatever it points at, the posts actor follows the code
+        # (a photo to its post) and hands a video post to the video actors.
+        if len(parts) >= 3:
+            return FACEBOOK_VIDEO if parts[1] in ("r", "v") else FACEBOOK_POST
+        return FACEBOOK_POST if len(parts) == 2 else None
     if head == "reel":
         return FACEBOOK_VIDEO if len(parts) >= 2 else None
     if head == "watch":
@@ -308,6 +293,25 @@ def _log_safety_decision(
     )
 
 
+def _web_page() -> ClassifiedUrl:
+    """A web page: any other http(s) page, and a platform's page no worker serves.
+
+    The second is a channel, a profile, a playlist, a search, a music track, a
+    link of a shape not seen yet. A link is refused for its safety only, never for its shape
+    (owner decision of 2026-11-30, after a Facebook share link the posts actor
+    reads had been refused): a list of the shapes a platform serves is always one
+    shape behind. What the reader gets decides instead -- the page as the
+    extension saw it, the page the site serves, or, when the site serves its
+    sign-in or consent page, a failed import (`core/web_page.access_challenge`,
+    `sign_in_redirect`): never that page summarised as what the user saved.
+    """
+    return ClassifiedUrl(
+        media_family=MediaFamily.ARTICLE,
+        source_platform=SourcePlatform.WEB,
+        resolver_key="article.default",
+    )
+
+
 class RuleBasedUrlClassifier(UrlClassifierPort):
     """
     Deterministic URL classifier.
@@ -316,8 +320,8 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
     answered here: `classify_source_type` owns it, so the canonical URL policy and
     this routing table cannot disagree about a host (task-392). What is answered
     here is **what the pipeline does with that source type** -- which family, which
-    platform, which resolver -- and whether the path is one this platform actually
-    serves.
+    platform, which resolver. A platform's link goes to its worker when the path is
+    one that worker serves, and is read as a web page otherwise (`_web_page`).
     """
 
     def classify(self, normalized_url: str, *, rendered_page: bool = False) -> ClassifiedUrl:
@@ -406,7 +410,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.SPOTIFY:
             if not _is_spotify_podcast_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_SPOTIFY_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,
                 source_platform=SourcePlatform.SPOTIFY,
@@ -415,7 +419,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.APPLE_PODCASTS:
             if not _is_apple_podcast_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_APPLE_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,
                 source_platform=SourcePlatform.APPLE_PODCASTS,
@@ -424,7 +428,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.DEEZER:
             if not _is_deezer_podcast_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_DEEZER_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,
                 source_platform=SourcePlatform.DEEZER,
@@ -444,7 +448,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
                 path=path,
                 query_params=query_params,
             ):
-                raise UnsupportedUrlError(_UNSUPPORTED_YOUTUBE_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.YOUTUBE,
                 source_platform=SourcePlatform.YOUTUBE,
@@ -453,7 +457,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.INSTAGRAM:
             if not _is_instagram_video_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_INSTAGRAM_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.SOCIAL_VIDEO,
                 source_platform=SourcePlatform.INSTAGRAM,
@@ -462,7 +466,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.X:
             if not _is_x_post_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_X_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.ARTICLE,
                 source_platform=SourcePlatform.X,
@@ -471,7 +475,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
 
         if source_type is MediaSourceType.REDDIT:
             if not _is_reddit_thread_path(host=host, path=path):
-                raise UnsupportedUrlError(_UNSUPPORTED_REDDIT_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.ARTICLE,
                 source_platform=SourcePlatform.REDDIT,
@@ -479,11 +483,12 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             )
 
         if source_type is MediaSourceType.FACEBOOK:
-            # Every accepted link goes to Apify, page sent by the extension or not
-            # (TASK-636): Facebook shows AWS a login wall.
+            # A video or a post goes to Apify, page sent by the extension or not
+            # (TASK-636): Facebook shows AWS a login wall. Any other page is read
+            # as the extension sent it, or ends at that wall.
             kind = facebook_link_kind(host=host, path=path, query_params=query_params)
             if kind is None:
-                raise UnsupportedUrlError(_UNSUPPORTED_FACEBOOK_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.SOCIAL_VIDEO if kind == FACEBOOK_VIDEO else MediaFamily.ARTICLE,
                 source_platform=SourcePlatform.FACEBOOK,
@@ -491,10 +496,10 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             )
 
         if source_type is MediaSourceType.TIKTOK:
-            if _is_tiktok_photo_path(path):
-                raise UnsupportedUrlError(_UNSUPPORTED_TIKTOK_PHOTO_MESSAGE)
+            # A photo post has no audio track for the TikTok worker: its page is
+            # read, caption and all, like any other TikTok page but a video.
             if not _is_tiktok_video_path(host=host, path=path):
-                raise UnsupportedUrlError(_UNSUPPORTED_TIKTOK_FORMAT_MESSAGE)
+                return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.SOCIAL_VIDEO,
                 source_platform=SourcePlatform.TIKTOK,
@@ -514,11 +519,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             # end of the chain. `article.default` fetches the page before the
             # content identity is settled, so what "web article" means has to be a
             # decision and not a leftover (task-392).
-            return ClassifiedUrl(
-                media_family=MediaFamily.ARTICLE,
-                source_platform=SourcePlatform.WEB,
-                resolver_key="article.default",
-            )
+            return _web_page()
 
         # Unreachable: every `MediaSourceType` member is answered above. Raising
         # rather than guessing is what makes a new member a compile-time-ish

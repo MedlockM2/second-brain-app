@@ -151,7 +151,9 @@ class TrafilaturaArticleResolver(ArticleContentFetcherPort):
             if exc.code != ArticleFetchErrorCode.EMPTY_TEXT:
                 raise
             text = ""
-        signals = inspect_static_html(html, extracted_text=text)
+        signals = inspect_static_html(
+            html, extracted_text=text, requested_url=requested_url, final_url=final_url
+        )
         if not text and not signals.needs_render:
             raise ArticleFetchError(
                 ArticleFetchErrorCode.EMPTY_TEXT,
@@ -161,9 +163,10 @@ class TrafilaturaArticleResolver(ArticleContentFetcherPort):
             html, requested_url=final_url
         )
         if signals.access_challenge:
-            # An anti-bot edge answered with its challenge instead of the page:
-            # its sentence, its <title> ("Client Challenge") and its logo are the
-            # vendor's. Nothing of it is kept -- not as the text, not as the
+            # An anti-bot edge answered with its challenge instead of the page, or
+            # the site with its sign-in or consent page: its sentence, its <title>
+            # ("Client Challenge", "Avant d'accéder à YouTube") and its logo are not
+            # the page's. Nothing of it is kept -- not as the text, not as the
             # identity, not as the title -- and the browser worker gets the page.
             text = ""
             title = None

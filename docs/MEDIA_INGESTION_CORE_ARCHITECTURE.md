@@ -68,11 +68,15 @@ date, through shared catalogs. Reference: `docs/BETA_BUDGET_CONTROL.md`.
 
 ## URL classification and routing policy (task-21)
 
-Routing is deterministic and based on explicit scheme/host/path rules.
+Routing is deterministic and based on explicit scheme/host/path rules. A platform's
+link goes to its worker when the path is one that worker serves; any other public
+http(s) link is read as a web page, a platform's channel, profile or search included.
+A link is refused for its safety only, never for its shape (owner decision of
+2026-11-30; `docs/INGESTION_WORKERS_PROVIDERS.md`, section Article).
 
 Stable errors:
 - `InvalidUrlError`: malformed or host-missing URL input
-- `UnsupportedUrlError`: valid URL but unsupported scheme/host/format
+- `UnsupportedUrlError`: valid URL but unsafe scheme, host or form (`docs/URL_SAFETY_POLICY.md`)
 
 Representative examples:
 
@@ -87,8 +91,9 @@ Representative examples:
 | `https://example.com/blog/my-article` | `article.default` (`article`, `web`) |
 | `ftp://example.com/file.mp3` | `UnsupportedUrlError` (unsupported scheme) |
 | `https://localhost/private.mp3` | `UnsupportedUrlError` (unsupported host) |
-| `https://youtube.com/watch` | `UnsupportedUrlError` (unsupported YouTube URL format) |
-| `https://open.spotify.com/artist/123` | `UnsupportedUrlError` (unsupported Spotify URL format) |
+| `https://youtube.com/playlist?list=PL1` | `article.default` (`article`, `web`) |
+| `https://open.spotify.com/artist/123` | `article.default` (`article`, `web`) |
+| `https://www.facebook.com/share/1AJXW48Hjy/` | `facebook.default` (`article`, `facebook`) |
 | `not-a-url` | `InvalidUrlError` (invalid URL input) |
 
 ## URL safety hardening policy (task-47)

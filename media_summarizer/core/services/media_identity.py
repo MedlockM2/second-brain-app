@@ -322,19 +322,22 @@ def _canon_youtube(host: str, path: str, query_items: List[Tuple[str, str]]) -> 
         query = urlencode([("v", query_map["v"])])
         return host, path, query
 
-    return host, path, ""
+    # No video: a channel, a playlist, a search. It is read as a web page, at
+    # the address the user shared (`?list=` is the playlist).
+    return host, path, urlencode(query_items, doseq=True)
 
 
-def _canon_instagram(path: str) -> Tuple[str, str, str]:
+def _canon_instagram(path: str, query_items: List[Tuple[str, str]]) -> Tuple[str, str, str]:
     host = "instagram.com"
     path = _normalize_path(path)
     parts = [p for p in path.split("/") if p]
     if len(parts) >= 2 and parts[0] in {"p", "reel", "tv"}:
-        path = f"/{parts[0]}/{parts[1]}"
-    return host, path, ""
+        return host, f"/{parts[0]}/{parts[1]}", ""
+    # Not a post: read as a web page, at the address the user shared.
+    return host, path, urlencode(query_items, doseq=True)
 
 
-def _canon_tiktok(host: str, path: str) -> Tuple[str, str, str]:
+def _canon_tiktok(host: str, path: str, query_items: List[Tuple[str, str]]) -> Tuple[str, str, str]:
     path = _normalize_path(path)
     parts = [p for p in path.split("/") if p]
     # Keep canonical user/video and user/photo routes, and t-short routes.
@@ -351,7 +354,9 @@ def _canon_tiktok(host: str, path: str) -> Tuple[str, str, str]:
     # expanded ingestible.
     if host in _TIKTOK_SHORT_HOSTS:
         return host, path, ""
-    return "tiktok.com", path, ""
+    # Neither a post nor a share link: read as a web page, at the address the
+    # user shared.
+    return "tiktok.com", path, urlencode(query_items, doseq=True)
 
 
 def _canon_spotify(path: str) -> Tuple[str, str, str]:
@@ -380,10 +385,13 @@ def _extract_x_status_id(path: str) -> str | None:
     return None
 
 
-def _canon_x(path: str) -> Tuple[str, str, str]:
+def _canon_x(path: str, query_items: List[Tuple[str, str]]) -> Tuple[str, str, str]:
     status_id = _extract_x_status_id(path)
-    canonical_path = f"/i/status/{status_id}" if status_id else _normalize_path(path)
-    return "x.com", canonical_path, ""
+    if status_id:
+        return "x.com", f"/i/status/{status_id}", ""
+    # Not a post (a profile, a search): read as a web page, at the address the
+    # user shared.
+    return "x.com", _normalize_path(path), urlencode(query_items, doseq=True)
 
 
 def canonicalize_media_url(url: str) -> str:
@@ -395,6 +403,8 @@ def canonicalize_media_url(url: str) -> str:
     - normalize path separators and trailing slashes
     - remove known tracking query params and sort remaining query params
     - apply platform-specific canonicalization for YouTube/Instagram/TikTok/Spotify
+      to the links a platform worker serves; any other link of those platforms
+      keeps its query, since it is read as a web page at that address
 
     The dispatch reads `classify_source_type` rather than testing hosts again: the
     types that need no rewriting are named (`_URL_PRESERVING_SOURCE_TYPES`), so a
@@ -426,11 +436,11 @@ def canonicalize_media_url(url: str) -> str:
     if source_type is MediaSourceType.YOUTUBE:
         netloc, path, query = _canon_youtube(host, path, query_items)
     elif source_type is MediaSourceType.INSTAGRAM:
-        netloc, path, query = _canon_instagram(path)
+        netloc, path, query = _canon_instagram(path, query_items)
     elif source_type is MediaSourceType.TIKTOK:
-        netloc, path, query = _canon_tiktok(host, path)
+        netloc, path, query = _canon_tiktok(host, path, query_items)
     elif source_type is MediaSourceType.X:
-        netloc, path, query = _canon_x(path)
+        netloc, path, query = _canon_x(path, query_items)
     elif source_type is MediaSourceType.SPOTIFY:
         netloc, path, query = _canon_spotify(path)
     elif source_type in _URL_PRESERVING_SOURCE_TYPES:

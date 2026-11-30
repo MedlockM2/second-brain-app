@@ -10,9 +10,11 @@ does the work):
   the page. It costs nothing -- no request, no browser.
 - :func:`access_challenge` recognises that challenge, or the block page that
   follows it, from what every vendor's interstitial shares: a sentence or two
-  instead of a page, asking the reader to prove it is a person. Its words are
-  never stored: the static path hands the page to the browser, and a browser that
-  is still shown the challenge fails the job as ``SOURCE_ACCESS_BLOCKED``.
+  instead of a page, asking the reader to prove it is a person -- or to sign in.
+  :func:`sign_in_redirect` recognises the other way a site withholds a page: it
+  sends the reader to its sign-in or cookie-consent page. Their words are never
+  stored: the static path hands the page to the browser, and a browser that is
+  still kept out fails the job as ``SOURCE_ACCESS_BLOCKED``.
 - :func:`video_from_url` and :func:`videos_in_json` recognise a video from what a
   page exposes: an embed URL in its DOM, or a ``{provider, id}`` pair in the JSON
   its scripts load. The second is what makes the detection general rather than
@@ -131,6 +133,22 @@ _CHALLENGE_MARKERS = (
     ("captcha_widget", re.compile(r"class=[\"'][^\"']*\b(?:g-recaptcha|h-captcha|cf-turnstile|frc-captcha)\b")),
 )
 
+#: A sign-in form: a password field. With a sentence or a title asking the reader
+#: to sign in, on a page of interstitial size, it is the page a site shows instead
+#: of the one asked for (Facebook's "Log in to Facebook" to a reader without an
+#: account) -- a page that merely has a login box in its header is longer.
+_PASSWORD_FIELD_RE = re.compile(r"<input\b[^>]*\btype\s*=\s*[\"']?password\b", re.I)
+_SIGN_IN_TEXT_RE = re.compile(
+    r"\b(?:log\s*in|sign\s*in|se\s+connecter|connectez-vous|identifiez-vous|connexion|anmelden|einloggen"
+    r"|inicia(?:r)?\s+sesi[oó]n|accedi|accedere|entrar|inloggen)\b",
+    re.I,
+)
+
+#: Where a site sends a reader it will not show the page to: a host that is its
+#: sign-in or consent service, or a path segment naming its sign-in page.
+_SIGN_IN_HOST_PREFIXES = ("login.", "signin.", "accounts.")
+_SIGN_IN_PATH_SEGMENTS = frozenset({"login", "login.php", "signin", "sign-in", "sign_in", "authwall"})
+
 
 @dataclass(frozen=True)
 class EmbeddedVideo:
@@ -221,6 +239,10 @@ def access_challenge(html: str) -> Optional[str]:
     plea to enable JavaScript. A page that shows that plea to a browser running
     scripts has refused to draw itself for it.
 
+    A sign-in page is one too (``sign_in_form``): a password field and a request
+    to sign in, at the same size -- what a site that keeps its pages for its
+    members shows a reader without an account, often at the page's own address.
+
     The word ceiling is what keeps an article that *mentions* a captcha, or embeds
     one in its comment form, from ever reading as a challenge.
     """
@@ -237,7 +259,41 @@ def access_challenge(html: str) -> Optional[str]:
         return "challenge_text"
     if _JS_REQUIRED_RE.search(text):
         return "javascript_required"
+    if _PASSWORD_FIELD_RE.search(html) and (
+        _SIGN_IN_TEXT_RE.search(page_title(html)) or _SIGN_IN_TEXT_RE.search(text)
+    ):
+        return "sign_in_form"
     return None
+
+
+def _sign_in_address(url: str) -> Optional[str]:
+    try:
+        parts = urlsplit(url or "")
+    except ValueError:
+        return None
+    host = (parts.hostname or "").lower()
+    if host.startswith("consent."):
+        return "consent_redirect"
+    segments = {segment.lower() for segment in parts.path.split("/") if segment}
+    if host.startswith(_SIGN_IN_HOST_PREFIXES) or segments & _SIGN_IN_PATH_SEGMENTS:
+        return "sign_in_redirect"
+    return None
+
+
+def sign_in_redirect(requested_url: Optional[str], final_url: Optional[str]) -> Optional[str]:
+    """The kind of wall a site redirected the reader to instead of the page, or ``None``.
+
+    A site that keeps a page from a reader without an account, or without its
+    cookie consent, redirects it: to ``consent.youtube.com`` for a YouTube channel
+    read from a French address ("Avant d'accéder à YouTube", 374 words of cookie
+    policy, measured on 2026-11-30 -- far too long for :func:`access_challenge`),
+    to ``/accounts/login/``, ``/login/`` or ``/authwall`` elsewhere. The page landed
+    on is the site's, not the one asked for; recognised by where it is, never by
+    the site. A link that points at such a page itself was asked for as it is.
+    """
+    if not final_url or _sign_in_address(requested_url or ""):
+        return None
+    return _sign_in_address(final_url)
 
 
 #: A page that says it is not there, in its ``<title>``: ``404``, ``Error 404``,
@@ -269,7 +325,13 @@ def not_found_page(html: str) -> bool:
     return len(visible_text(html).split()) <= NOT_FOUND_MAX_VISIBLE_WORDS
 
 
-def inspect_static_html(html: str, *, extracted_text: str) -> PageSignals:
+def inspect_static_html(
+    html: str,
+    *,
+    extracted_text: str,
+    requested_url: Optional[str] = None,
+    final_url: Optional[str] = None,
+) -> PageSignals:
     """Decide from the served HTML whether the page needs a browser.
 
     A shell is a page whose static extraction is thin *and* which shows why: a
@@ -280,7 +342,9 @@ def inspect_static_html(html: str, *, extracted_text: str) -> PageSignals:
 
     An anti-bot challenge (:func:`access_challenge`) goes to the browser too: a
     JavaScript challenge is built to be passed by one, and its own words are not
-    the page's (the caller drops them).
+    the page's (the caller drops them). So does a redirect to a sign-in or consent
+    page (:func:`sign_in_redirect`, from the addresses the download asked for and
+    ended at): a browser is sometimes let through, and is the one to fail if not.
     """
     signals = PageSignals()
     html = html or ""
@@ -294,7 +358,7 @@ def inspect_static_html(html: str, *, extracted_text: str) -> PageSignals:
             signals.render_reasons.extend(f"shell_marker:{name}" for name in markers)
         if ratio < SHELL_MAX_TEXT_RATIO:
             signals.render_reasons.append("low_text_ratio")
-    challenge = access_challenge(html)
+    challenge = access_challenge(html) or sign_in_redirect(requested_url, final_url)
     if challenge:
         signals.access_challenge = challenge
         signals.render_reasons.append(f"access_challenge:{challenge}")

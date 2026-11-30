@@ -48,6 +48,7 @@ from media_summarizer.core.web_page import (
     EmbeddedVideo,
     dedupe_videos,
     not_found_page,
+    sign_in_redirect,
     video_from_url,
     videos_in_html,
     videos_in_json,
@@ -267,15 +268,17 @@ async def process_web_page_message(body: Dict[str, Any]) -> None:
         rendered = await render_page(url)
     except PageRenderError as exc:
         raise _render_failure(exc) from exc
-    if rendered.access_challenge:
+    challenge = rendered.access_challenge or sign_in_redirect(url, rendered.final_url)
+    if challenge:
         # The browser was shown the anti-bot challenge too, and it never let the
-        # browser through: the site refuses our reader. The vendor's sentence is
-        # not stored, summarised or translated as the page.
+        # browser through, or the site sent it to its sign-in or consent page: the
+        # site refuses our reader. Its sentence is not stored, summarised or
+        # translated as the page -- the user did not save a login page.
         raise PermanentIngestionFailure(
             MediaFailureCode.SOURCE_ACCESS_BLOCKED,
             details="render_access_challenge",
             http_status=rendered.status,
-            access_challenge=rendered.access_challenge,
+            access_challenge=challenge,
         )
 
     if not_found_page(rendered.html):
