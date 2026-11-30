@@ -3,10 +3,10 @@ id: TASK-647
 title: >-
   Ouvrir les fichiers importés et réécouter les audios depuis la page Média, sur
   mobile et sur le web
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-27 18:57'
-updated_date: '2026-11-30 15:55'
+updated_date: '2026-11-30 16:55'
 labels:
   - mobile
   - web
@@ -79,14 +79,66 @@ Pas de maquette : « Pas besoin de maquette […] fais en sorte que le lecteur a
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Sur la page Média d’un média qui a un fichier, le titre et le contrôle d’ouverture de la source ouvrent le fichier. Quand le média a à la fois une URL d’origine et un fichier, c’est le fichier qui s’ouvre. Sans fichier, le comportement actuel reste inchangé.
-- [ ] #2 Sur iOS, un document, un texte ou une image est téléchargé dans le cache de l’app puis présenté dans QuickLook. Un indicateur reste visible pendant le téléchargement. Fermer QuickLook ramène sur la page Média.
-- [ ] #3 Sur Android, le fichier téléchargé est confié à l’app du téléphone qui sait l’ouvrir, avec un droit de lecture temporaire. Si aucune app ne peut l’ouvrir, un message le dit.
-- [ ] #4 Sur le web, images, PDF et textes s’ouvrent dans un nouvel onglet. Les autres formats sont téléchargés sous leur nom d’origine.
-- [ ] #5 Une note enregistrée, un audio importé et un vocal partagé se lisent dans l’app sur iOS, Android et web, avec lecture et pause, une barre de progression déplaçable, et le temps écoulé sur la durée. Une conversation affiche un lecteur par vocal, dans l’ordre.
-- [ ] #6 Le lecteur audio applique la section « Design du lecteur audio » de la description, sur mobile et sur le web, en thème clair et en thème sombre. Couleurs, espacements, rayons et tailles viennent des tokens d’Amber Clarity (`mobile/src/constants/theme.ts`, `web/src/styles.css`), sans couleur en dur.
-- [ ] #7 Un lien expiré est redemandé sans erreur visible pour l’utilisateur. Un fichier indisponible affiche un message qui n’explique aucune cause technique.
-- [ ] #8 Chaque nouvelle chaîne visible est présente dans les 11 catalogues de `packages/core/src/i18n`, sans clé orpheline ni clé manquante. Les types de la route et du nouveau champ sont dans `packages/core/src/types`.
-- [ ] #9 `npm run lint` et `npx tsc --noEmit` passent dans `mobile/` et dans `packages/core`. Le typecheck et le build passent dans `web/`.
-- [ ] #10 Les notes nomment le module natif retenu, confirment qu’un build est nécessaire, et listent les fichiers qui changent le fingerprint Expo.
+- [x] #1 Sur la page Média d’un média qui a un fichier, le titre et le contrôle d’ouverture de la source ouvrent le fichier. Quand le média a à la fois une URL d’origine et un fichier, c’est le fichier qui s’ouvre. Sans fichier, le comportement actuel reste inchangé.
+- [x] #2 Sur iOS, un document, un texte ou une image est téléchargé dans le cache de l’app puis présenté dans QuickLook. Un indicateur reste visible pendant le téléchargement. Fermer QuickLook ramène sur la page Média.
+- [x] #3 Sur Android, le fichier téléchargé est confié à l’app du téléphone qui sait l’ouvrir, avec un droit de lecture temporaire. Si aucune app ne peut l’ouvrir, un message le dit.
+- [x] #4 Sur le web, images, PDF et textes s’ouvrent dans un nouvel onglet. Les autres formats sont téléchargés sous leur nom d’origine.
+- [x] #5 Une note enregistrée, un audio importé et un vocal partagé se lisent dans l’app sur iOS, Android et web, avec lecture et pause, une barre de progression déplaçable, et le temps écoulé sur la durée. Une conversation affiche un lecteur par vocal, dans l’ordre.
+- [x] #6 Le lecteur audio applique la section « Design du lecteur audio » de la description, sur mobile et sur le web, en thème clair et en thème sombre. Couleurs, espacements, rayons et tailles viennent des tokens d’Amber Clarity (`mobile/src/constants/theme.ts`, `web/src/styles.css`), sans couleur en dur.
+- [x] #7 Un lien expiré est redemandé sans erreur visible pour l’utilisateur. Un fichier indisponible affiche un message qui n’explique aucune cause technique.
+- [x] #8 Chaque nouvelle chaîne visible est présente dans les 11 catalogues de `packages/core/src/i18n`, sans clé orpheline ni clé manquante. Les types de la route et du nouveau champ sont dans `packages/core/src/types`.
+- [x] #9 `npm run lint` et `npx tsc --noEmit` passent dans `mobile/` et dans `packages/core`. Le typecheck et le build passent dans `web/`.
+- [x] #10 Les notes nomment le module natif retenu, confirment qu’un build est nécessaire, et listent les fichiers qui changent le fingerprint Expo.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 — Run séquentiel du backlog (`/process-backlog`).
+
+## Module natif retenu
+**Un petit module Expo local, `mobile/modules/file-viewer`**, à côté de `google-credential-manager`. Il est autolié comme lui, sans dépendance tierce, et suit la New Architecture puisqu'il est écrit avec l'Expo Modules API de SDK 55.
+- iOS (`FileViewerModule.swift`) : `previewAsync(fileUri)` présente un `QLPreviewController` sur le contrôleur le plus haut (`appContext.utilities.currentViewController()`) et ne se résout qu'à la fermeture de la feuille. On revient donc sur la page Média.
+- Android (`FileViewerModule.kt`) : `openAsync(contentUri, mimeType)` lance `ACTION_VIEW` avec `FLAG_GRANT_READ_URI_PERMISSION`, un droit de lecture temporaire sur ce seul fichier. Une `ActivityNotFoundException` se résout en `noApp`, avec son propre message.
+- `@react-native-documents/viewer` a été écarté, conformément à la tâche (documentation réservée aux sponsors). `react-native-file-viewer` aussi : non maintenu depuis 2021.
+
+**Un nouveau build est nécessaire** : une mise à jour OTA ne suffit pas. Le module est chargé par `requireOptionalNativeModule`, et le runtime `fingerprint` empêche un ancien binaire de recevoir ce code.
+
+**Fichiers qui changent le fingerprint Expo**, vérifiés avec `@expo/fingerprint` (`createFingerprintAsync`, `debug`) :
+- `mobile/modules/file-viewer/ios/` : nouvelle source `dir`, raison `expoAutolinkingIos` ;
+- `mobile/modules/file-viewer/android/` : nouvelle source `dir`, raison `expoAutolinkingAndroid` ;
+- le contenu de `expoAutolinkingConfig:ios` et `:android`, qui liste maintenant `FileViewer`.
+
+`expo-file-system` (`~55.0.22`) passe en dépendance directe de `mobile/package.json` (une ligne de plus dans le lock). La copie hissée 55.0.22 était déjà liée via `expo`, donc aucune nouvelle source native. Une première installation avait créé une copie 55.0.26 imbriquée : elle a été annulée et l'installation refaite avec `--prefer-dedupe`, pour garder une seule copie.
+
+## Ce qui a été fait
+- **packages/core**
+  - types `MediaFileKind`, `MediaFile`, `MediaFilesResponse` et `MediaItemContract.file_kind` ;
+  - `media/playback.ts` (`formatPlaybackClock`, `m:ss` puis `h:mm:ss`) ;
+  - 8 clés dans les 11 catalogues (`media.openFileA11y`, `fileOpening`, `fileUnavailable`, `fileNoApp`, `audio.play`, `audio.pause`, `audio.position`, `audio.voiceMessage`). Le nom des vocaux reprend celui de `mediaTitle.label.voiceNote` de chaque langue. Chaque clé est lue, le type `Catalog` garantit qu'aucune ne manque.
+- **Mobile**
+  - `services/mediaFiles.ts` : la route est rappelée à chaque ouverture, donc le lien est toujours frais ; le fichier est téléchargé dans `Paths.cache/media-files/<id>/<nom d'origine>` (copie réutilisée) ; iOS l'ouvre dans QuickLook, Android dans l'app du téléphone.
+  - `CompletedDetailView` : avec un `file_kind`, le titre (bandeau et barre repliée) et le contrôle de la source de l'onglet Lecture ouvrent le fichier, y compris quand le média a aussi une URL. Sans fichier, rien ne change.
+  - Une pastille flottante « Ouverture du fichier… » reste affichée pendant le téléchargement. Les messages possibles sont `fileNoApp` et `fileUnavailable`, sans cause technique.
+  - `MediaDetailHero` et `MediaReaderBar` reçoivent `linkHint` (la consigne d'accessibilité) au lieu de `sourceHost`.
+  - `MediaAudioFiles` : un lecteur par fichier audio, au-dessus du texte dans l'onglet Lecture, avec « Message vocal n » dans une conversation. Il utilise `expo-audio` : lecture/pause, barre déplaçable (zone tactile de 48 pt, sens RTL, actions d'accessibilité ±10 s), temps écoulé sur la durée. Le lien est renouvelé avant expiration et la lecture reprend à la même position.
+- **Design du lecteur**, conforme à la description : bloc `surfaceContainerLow` avec rayon `lg` et marge `md`, sans bordure ni ombre ; bouton rond `primary`/`onPrimary` de 48 pt ; piste `surfaceContainerHigh` ; partie lue et curseur `primaryInk` ; horloge `small` `textSubtle` tabulaire en LTR. Tout passe par `useThemedStyles` / `useThemeColors`, aucune couleur en dur. Aucun jeton n'a été ajouté.
+- **Web**
+  - `media/mediaFiles.ts` : les liens sont chargés avec la page, pour ouvrir l'onglet dans le geste de l'utilisateur, et renouvelés avant expiration. Si le renouvellement est nécessaire, l'onglet est ouvert vide puis pointé vers le fichier.
+  - `opensInBrowser` : images, PDF, textes et audio s'ouvrent dans un nouvel onglet. Le reste se télécharge sous son nom d'origine (DOCX, PPTX, XLSX, HEIC/TIFF hors Safari) ; la Content-Disposition du lien porte ce nom.
+  - `ReadingBody` : le titre devient un bouton qui ouvre le fichier, et la notice de fin d'article a son bouton (`SourceAccess`). Les messages passent par le toast de `MediaView`.
+  - `AudioFiles` : lecteurs dessinés aux variables CSS (`.aplayer*`), sans `<audio controls>`. Une erreur de chargement redemande un lien et reprend la lecture à la même position.
+
+## Vérifié
+- `npx tsc --noEmit` et `npm run lint` passent dans `mobile/` (1 avertissement antérieur, `purchaseService.ts:136`) et dans `packages/core`.
+- `npm run typecheck`, `npm run lint` et `npm run build` passent dans `web/`.
+- Les API natives utilisées existent dans les sources installées d'ExpoModulesCore : `currentViewController()`, `utilities`, `runOnQueue`, `Exceptions.MissingActivity`, `Queues.MAIN`.
+
+## Hors de portée
+- Le Swift et le Kotlin n'ont pas été compilés : aucun build natif n'est possible ici (`expo prebuild` et `eas build` sont réservés à l'owner).
+- Rien n'a été vu sur appareil ni dans un navigateur : ni QuickLook, ni l'intent Android, ni les lecteurs en clair et en sombre. La note de la tâche (iPhone, Android, web, thèmes) est à faire après le push et un nouveau build.
+
+Owner follow-up :
+- `cd mobile && eas build --platform ios --profile internal` (ou le profil habituel), puis la même chose pour Android ;
+- dérouler la note de la tâche.
+<!-- SECTION:NOTES:END -->

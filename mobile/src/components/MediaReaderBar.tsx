@@ -61,7 +61,8 @@ interface MediaReaderBarProps<K extends string> {
   visible: boolean;
   onBack: () => void;
   title: string;
-  sourceHost: string | null;
+  /** What the linked title opens, as a screen reader hears it; `null` when it opens nothing. */
+  linkHint: string | null;
   onOpenSource: () => void;
   cover: MediaCover | null;
   onCoverError: () => void;
@@ -84,7 +85,7 @@ export function MediaReaderBar<K extends string>({
   visible,
   onBack,
   title,
-  sourceHost,
+  linkHint,
   onOpenSource,
   cover,
   onCoverError,
@@ -137,18 +138,18 @@ export function MediaReaderBar<K extends string>({
 
           <Pressable
             style={styles.titleTarget}
-            onPress={sourceHost ? onOpenSource : undefined}
-            disabled={!sourceHost}
-            accessible={!!sourceHost}
-            accessibilityRole={sourceHost ? "link" : undefined}
-            accessibilityLabel={sourceHost ? `${title}. ${t("media.openSourceA11y", { host: sourceHost })}` : undefined}
+            onPress={linkHint ? onOpenSource : undefined}
+            disabled={!linkHint}
+            accessible={!!linkHint}
+            accessibilityRole={linkHint ? "link" : undefined}
+            accessibilityLabel={linkHint ? `${title}. ${linkHint}` : undefined}
           >
             <Text
-              style={[styles.title, sourceHost && styles.linkTitle]}
+              style={[styles.title, linkHint && styles.linkTitle]}
               numberOfLines={1}
-              accessibilityRole={sourceHost ? undefined : "header"}
+              accessibilityRole={linkHint ? undefined : "header"}
             >
-              {title}{sourceHost ? <> <Ionicons name="open-outline" size={16} color={Colors.textMain} /></> : null}
+              {title}{linkHint ? <> <Ionicons name="open-outline" size={16} color={Colors.textMain} /></> : null}
             </Text>
           </Pressable>
 

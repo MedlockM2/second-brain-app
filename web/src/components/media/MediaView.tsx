@@ -112,7 +112,7 @@ export function MediaView({
             />
           ),
           body: (
-            <ReadingBody item={item} title={title} state={detail.state} error={detail.error} onRefresh={detail.refresh} passage={passage} />
+            <ReadingBody item={item} title={title} state={detail.state} error={detail.error} onRefresh={detail.refresh} passage={passage} onNotice={toast.show} />
           ),
         }}
         mid={chat}

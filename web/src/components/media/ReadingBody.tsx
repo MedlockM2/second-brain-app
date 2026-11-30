@@ -17,6 +17,11 @@ import { useTranscript } from "../../media/useTranscript";
 import { Icon } from "../Icon";
 import { fallbackClass } from "../Covers";
 import { MarkdownView } from "../MarkdownView";
+import { openFirstFile, useMediaFiles } from "../../media/mediaFiles";
+import { AudioFiles } from "./AudioFiles";
+
+/** How the reader reaches the media itself: its address, or the file the user sent. */
+type SourceAccess = { href: string } | { open: () => void };
 
 /** A language by its own name ("English"), or its tag when the app does not ship it. */
 /** Line widths of the text skeleton, in reading order; `null` separates two paragraphs. */
@@ -46,6 +51,7 @@ export function ReadingBody({
   error,
   onRefresh,
   passage,
+  onNotice,
 }: {
   item: MediaItemContract;
   title: string;
@@ -54,6 +60,8 @@ export function ReadingBody({
   onRefresh: () => void;
   /** The excerpt of the search result the page was opened from (`searchPassageFromSnippet`). */
   passage: string | null;
+  /** A short message for the reader, shown by the page's toast. */
+  onNotice: (text: string) => void;
 }) {
   const { t, tw } = useI18n();
   const ready = state === "completed";
@@ -77,10 +85,21 @@ export function ReadingBody({
   useSearchPassage(reader, passage, shownText);
 
   const link = resolveSourceLink(item.original_url);
+  // A media the user sent a file with opens that file, even when it also has an
+  // address: the PDF a shared link answered opens the PDF (task-647).
+  const files = useMediaFiles(item.media_item_id, Boolean(item.file_kind));
+  const openFile = item.file_kind
+    ? () => {
+        void openFirstFile(files).then((opened) => {
+          if (!opened) onNotice(t("media.fileUnavailable"));
+        });
+      }
+    : null;
+  const source: SourceAccess | null = openFile ? { open: openFile } : link ? { href: link.url } : null;
 
   return (
     <>
-      <Hero item={item} title={title} link={link} />
+      <Hero item={item} title={title} link={link} onOpenFile={openFile} />
 
       {state === "processing" && (
         // Variant C of mobile-design-mockups/chargement_import_media/, as on mobile
@@ -123,6 +142,7 @@ export function ReadingBody({
 
       {ready && (
         <>
+          {item.file_kind === "audio" && <AudioFiles files={files.files} failed={files.failed} renew={files.fresh} />}
           <Essentials item={item} />
           <section ref={reader} className="reader" aria-label={t("transcript.heading")}>
             <div className="reader-head">
@@ -145,7 +165,7 @@ export function ReadingBody({
               state={transcript.state}
               originalText={showingOriginal ? original.content : null}
               onRetry={transcript.retry}
-              sourceUrl={link?.url ?? null}
+              source={source}
             />
           </section>
         </>
@@ -159,7 +179,18 @@ export function ReadingBody({
  * a browser can open (task-512), and says so with its icon; no false link
  * otherwise. The band lets more of the image through than it used to.
  */
-function Hero({ item, title, link }: { item: MediaItemContract; title: string; link: { url: string; host: string } | null }) {
+function Hero({
+  item,
+  title,
+  link,
+  onOpenFile,
+}: {
+  item: MediaItemContract;
+  title: string;
+  link: { url: string; host: string } | null;
+  /** Set when the media has a file: the title opens it rather than the address. */
+  onOpenFile: (() => void) | null;
+}) {
   const { t } = useI18n();
   const [broken, setBroken] = useState(false);
   const pictured = Boolean(item.media_image) && !broken;
@@ -174,7 +205,14 @@ function Hero({ item, title, link }: { item: MediaItemContract; title: string; l
       )}
       <div className="veil">
         {item.creator_name && <div className="small subtle ell">{item.creator_name}</div>}
-        {link ? (
+        {onOpenFile ? (
+          <h1 className="headline">
+            <button type="button" className="hero-link" onClick={onOpenFile} aria-label={`${title}. ${t("media.openFileA11y")}`}>
+              <span className="clamp2">{title}</span>
+              <Icon name="open-outline" size={18} />
+            </button>
+          </h1>
+        ) : link ? (
           <h1 className="headline">
             <a
               className="hero-link"
@@ -254,12 +292,12 @@ function TranscriptText({
   state,
   originalText,
   onRetry,
-  sourceUrl,
+  source,
 }: {
   state: ReturnType<typeof useTranscript>["state"];
   originalText: string | null;
   onRetry: () => void;
-  sourceUrl: string | null;
+  source: SourceAccess | null;
 }) {
   const { t } = useI18n();
   if (state.status === "loading") return <p className="small muted">{t("transcript.loading")}</p>;
@@ -291,7 +329,7 @@ function TranscriptText({
           {notice}
         </p>
       )}
-      {sections ? <SectionedText sections={sections} sourceUrl={sourceUrl} /> : <TextBody content={content} sourceUrl={sourceUrl} />}
+      {sections ? <SectionedText sections={sections} source={source} /> : <TextBody content={content} source={source} />}
     </>
   );
 }
@@ -300,7 +338,7 @@ function TranscriptText({
  * (tables, headings, lists) is drawn by the shared Markdown reader (task-513).
  * A web article's standfirst opens it one size up, and an article whose page
  * reserves the rest ends on a notice saying so (`splitArticleText`). */
-function TextBody({ content, sourceUrl }: { content: string; sourceUrl: string | null }) {
+function TextBody({ content, source }: { content: string; source: SourceAccess | null }) {
   const article = splitArticleText(content);
   const structured = hasStructuredMarkdown(article.body);
   const paragraphs = structured ? [] : splitTranscriptParagraphs(article.body);
@@ -315,13 +353,13 @@ function TextBody({ content, sourceUrl }: { content: string; sourceUrl: string |
           {paragraph.text}
         </p>
       ))}
-      {article.incomplete && <IncompleteNotice sourceUrl={sourceUrl} />}
+      {article.incomplete && <IncompleteNotice source={source} />}
     </>
   );
 }
 
 /** The end of an article whose page reserves the rest to its subscribers. */
-function IncompleteNotice({ sourceUrl }: { sourceUrl: string | null }) {
+function IncompleteNotice({ source }: { source: SourceAccess | null }) {
   const { t } = useI18n();
   return (
     <aside className="incomplete">
@@ -329,11 +367,17 @@ function IncompleteNotice({ sourceUrl }: { sourceUrl: string | null }) {
       <div>
         <div className="incomplete-title">{t("transcript.incomplete.title")}</div>
         <p>{t("transcript.incomplete.body")}</p>
-        {sourceUrl && (
-          <a href={sourceUrl} target="_blank" rel="noopener noreferrer">
+        {source && "href" in source && (
+          <a href={source.href} target="_blank" rel="noopener noreferrer">
             <Icon name="open-outline" size={14} />
             {t("transcript.incomplete.open")}
           </a>
+        )}
+        {source && "open" in source && (
+          <button type="button" className="link-btn" onClick={source.open}>
+            <Icon name="open-outline" size={14} />
+            {t("media.openFileA11y")}
+          </button>
         )}
       </div>
     </aside>
@@ -354,7 +398,7 @@ const PROVIDER_NAMES: Record<string, string> = {
  * and jumping to it, then each part under its own heading -- the page's text,
  * then each video with its thumbnail, title and length.
  */
-function SectionedText({ sections, sourceUrl }: { sections: TranscriptSection[]; sourceUrl: string | null }) {
+function SectionedText({ sections, source }: { sections: TranscriptSection[]; source: SourceAccess | null }) {
   const { t } = useI18n();
   const nodes = useRef<(HTMLElement | null)[]>([]);
   return (
@@ -417,7 +461,7 @@ function SectionedText({ sections, sourceUrl }: { sections: TranscriptSection[];
                 </span>
               </div>
             )}
-            <TextBody content={section.body} sourceUrl={sourceUrl} />
+            <TextBody content={section.body} source={source} />
           </section>
         );
       })}

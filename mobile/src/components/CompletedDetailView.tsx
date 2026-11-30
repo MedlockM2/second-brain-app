@@ -48,8 +48,10 @@ import React, {
   useState,
 } from "react";
 import {
+  ActivityIndicator,
   Animated,
   StyleSheet,
+  Text,
   View,
   useWindowDimensions,
   type LayoutChangeEvent,
@@ -82,6 +84,8 @@ import {
 import { MediaReaderBar, MEDIA_READER_BAR_HEIGHT } from "./MediaReaderBar";
 import { RenameDialog } from "./RenameDialog";
 import { Toast, useToast } from "./Toast";
+import { MediaAudioFiles } from "./MediaAudioFiles";
+import { openMediaFile } from "../services/mediaFiles";
 import { useMediaActions } from "../hooks/useMediaActions";
 import {
   useTranslationRefresh,
@@ -103,7 +107,7 @@ import {
 } from "./MediaProcessingState";
 import type { SearchPassageFocus, SearchPassageTarget } from "./SearchPassage";
 import { SEARCH_PASSAGE_HIGHLIGHT_MS } from "@media-summarizer/core/media/searchPassage";
-import { Spacing, Typography, type Theme } from "../constants/theme";
+import { BorderRadius, Spacing, Typography, type Theme } from "../constants/theme";
 import { useTheme, useThemedStyles } from "../contexts/ThemeContext";
 import { LOCALE_ENDONYMS, t } from "../i18n";
 import { isSupportedLocale } from "@media-summarizer/core/i18n/locales";
@@ -531,6 +535,26 @@ export function CompletedDetailView({
       showToast(t("media.openFailed", { host: sourceLink.host }), "error");
     }
   }, [sourceLink, showToast]);
+
+  // A media the user sent a file with opens that file (task-647), even when it
+  // also has an address — the PDF a shared link answered opens the PDF. The
+  // system's viewer shows it: QuickLook on iOS, the phone's app on Android.
+  const fileKind = media_item.file_kind ?? null;
+  const [openingFile, setOpeningFile] = useState(false);
+  const handleOpenFile = useCallback(async () => {
+    if (openingFile) return;
+    setOpeningFile(true);
+    const outcome = await openMediaFile(media_item.media_item_id);
+    if (mountedRef.current) setOpeningFile(false);
+    if (outcome === "noApp") showToast(t("media.fileNoApp"), "error");
+    else if (outcome === "unavailable") showToast(t("media.fileUnavailable"), "error");
+  }, [media_item.media_item_id, openingFile, showToast]);
+  const handleOpen = fileKind ? handleOpenFile : handleOpenSource;
+  const linkHint = fileKind
+    ? t("media.openFileA11y")
+    : sourceLink
+      ? t("media.openSourceA11y", { host: sourceLink.host })
+      : null;
 
   const mediaReady =
     media_item.status === "ready_for_artifacts" ||
@@ -1056,13 +1080,16 @@ export function CompletedDetailView({
     onRetry: fetchRawContent,
     onCheckTranslation: translationRefresh.rearm,
     translationToggle,
-    onOpenSource: sourceLink ? handleOpenSource : null,
+    onOpenSource: fileKind || sourceLink ? handleOpen : null,
   };
   // Drawn twice: on the page, which is where the search passage is shown, and as
   // the chat's view of its source, which never carries it.
   const transcript = (
     <>
       {refreshNotice}
+      {/* The recording itself, above its words (task-647). On the page only: the
+          chat's view of the source is its text. */}
+      {fileKind === "audio" ? <MediaAudioFiles mediaItemId={media_item.media_item_id} /> : null}
       <TranscriptReader {...readerProps} passageFocus={passageFocus} onJumpTo={jumpToSection} />
     </>
   );
@@ -1091,8 +1118,8 @@ export function CompletedDetailView({
         visible={barVisible}
         onBack={onBack}
         title={displayTitle}
-        sourceHost={sourceLink?.host ?? null}
-        onOpenSource={handleOpenSource}
+        linkHint={linkHint}
+        onOpenSource={handleOpen}
         cover={cover}
         onCoverError={handleCoverError}
         mediaTypeIcon={mediaTypeIcon}
@@ -1146,8 +1173,8 @@ export function CompletedDetailView({
           mediaTypeTones={mediaTypeTones}
           eyebrow={eyebrow}
           title={displayTitle}
-          sourceHost={sourceLink?.host ?? null}
-          onOpenSource={handleOpenSource}
+          linkHint={linkHint}
+          onOpenSource={handleOpen}
           onBack={onBack}
           onActionsPress={(anchor) => mediaActions.open(menuTarget, anchor)}
         />
@@ -1238,6 +1265,16 @@ export function CompletedDetailView({
           so it covers neither the controls over the cover nor the bar. */}
       <Toast {...toastProps} top={barHeight + Spacing.sm} />
 
+      {/* While the file comes down to the cache before the system viewer opens
+          (task-647): a download can take seconds and the tap must show it was
+          heard. */}
+      {openingFile ? (
+        <View style={styles.openingFile} pointerEvents="none" accessibilityLiveRegion="polite">
+          <ActivityIndicator color={theme.colors.primaryInk} />
+          <Text style={styles.openingFileText}>{t("media.fileOpening")}</Text>
+        </View>
+      ) : null}
+
       {/* Screen level, outside the scroll view: all three are modals belonging
           to the screen's state, and the menu's backdrop covers the whole page. */}
       <AnchoredContextMenu
@@ -1252,12 +1289,27 @@ export function CompletedDetailView({
 
 // --- Styles ---
 
-const makeStyles = ({ colors: Colors }: Theme) =>
+const makeStyles = ({ colors: Colors, shadows: Shadows }: Theme) =>
   StyleSheet.create({
     container: {
       flex: 1,
       backgroundColor: Colors.background,
     },
+    // A floating pill, so it earns the one shadow the system allows.
+    openingFile: {
+      position: "absolute",
+      bottom: Spacing.xxl,
+      alignSelf: "center",
+      flexDirection: "row",
+      alignItems: "center",
+      gap: Spacing.sm,
+      paddingVertical: Spacing.sm,
+      paddingHorizontal: Spacing.md,
+      borderRadius: BorderRadius.full,
+      backgroundColor: Colors.surfaceContainerHigh,
+      ...Shadows.soft,
+    },
+    openingFileText: { ...Typography.label, color: Colors.textMain },
     scrollView: {
       flex: 1,
     },

@@ -246,8 +246,43 @@ export interface MediaItemContract {
   review_blurb_status: ReviewBlurbStatus;
   /** Current folder of this save, including the default folder ID; null if unassigned. */
   folder_id: string | null;
+  /**
+   * What the file the user sent with this save is, or null when it has none: a
+   * link, a shared text (task-641). Enough to show the way to the file; the link
+   * itself comes from `GET /api/media/{media_item_id}/file`.
+   */
+  file_kind?: MediaFileKind | null;
   created_at: string;
   updated_at: string;
+}
+
+/** What a file the user sent is, which decides how the apps open it (task-641). */
+export type MediaFileKind = "document" | "image" | "text" | "audio";
+
+/** One file of `GET /api/media/{media_item_id}/file`. */
+export interface MediaFile {
+  /**
+   * Presigned S3 GET, served inline with the original name and the exact
+   * Content-Type. Expires after `expires_in_seconds`: on a 403, ask the route
+   * again rather than retrying the URL.
+   */
+  url: string;
+  /** The name the file had on the user's device. */
+  file_name: string;
+  /** MIME type of the bytes behind `url` — `audio/mp4` for a listening copy. */
+  content_type: string;
+  kind: MediaFileKind;
+}
+
+/**
+ * `GET /api/media/{media_item_id}/file`: one file for an import or a shared voice
+ * note, one per voice note and in order for a shared conversation. 404 for a
+ * media with no file.
+ */
+export interface MediaFilesResponse {
+  media_item_id: string;
+  files: MediaFile[];
+  expires_in_seconds: number;
 }
 
 export interface IngestUrlRequest {

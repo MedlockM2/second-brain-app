@@ -174,8 +174,8 @@ interface MediaDetailHeroProps {
   /** Over the title: the creator, or the type written out. */
   eyebrow: string;
   title: string;
-  /** Host of an original the OS can open; `null` when there is none. */
-  sourceHost: string | null;
+  /** What the linked title opens, as a screen reader hears it; `null` when it opens nothing. */
+  linkHint: string | null;
   onOpenSource: () => void;
   onBack: () => void;
   onActionsPress: (anchor: AnchorRect) => void;
@@ -190,7 +190,7 @@ export function MediaDetailHero({
   mediaTypeTones,
   eyebrow,
   title,
-  sourceHost,
+  linkHint,
   onOpenSource,
   onBack,
   onActionsPress,
@@ -219,21 +219,21 @@ export function MediaDetailHero({
         </Text>
       ) : null}
       <Pressable
-        onPress={sourceHost ? onOpenSource : undefined}
-        disabled={!sourceHost}
-        accessible={!!sourceHost}
-        accessibilityRole={sourceHost ? "link" : undefined}
-        accessibilityLabel={sourceHost ? `${title}. ${t("media.openSourceA11y", { host: sourceHost })}` : undefined}
+        onPress={linkHint ? onOpenSource : undefined}
+        disabled={!linkHint}
+        accessible={!!linkHint}
+        accessibilityRole={linkHint ? "link" : undefined}
+        accessibilityLabel={linkHint ? `${title}. ${linkHint}` : undefined}
         style={({ pressed }) => [styles.titleTarget, pressed && styles.titlePressed]}
       >
         <Text
-          style={[styles.title, sourceHost && styles.linkTitle]}
-          accessibilityRole={sourceHost ? undefined : "header"}
-          accessibilityLabel={sourceHost ? undefined : title}
+          style={[styles.title, linkHint && styles.linkTitle]}
+          accessibilityRole={linkHint ? undefined : "header"}
+          accessibilityLabel={linkHint ? undefined : title}
           numberOfLines={onCover ? MAX_TITLE_LINES_ON_COVER : undefined}
           ellipsizeMode="tail"
         >
-          {title}{sourceHost ? <> <Ionicons name="open-outline" size={20} color={Colors.textMain} /></> : null}
+          {title}{linkHint ? <> <Ionicons name="open-outline" size={20} color={Colors.textMain} /></> : null}
         </Text>
       </Pressable>
     </>

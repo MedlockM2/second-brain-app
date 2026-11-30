@@ -1,0 +1,17 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'expo.modules.fileviewer'
+version = '1.0.0'
+
+android {
+  namespace "expo.modules.fileviewer"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+  // compileSdk, minSdk and lint options come from `expo-module-gradle-plugin`
+  // (`useDefaultAndroidSdkVersions`), as for `google-credential-manager`.
+}
