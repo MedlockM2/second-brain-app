@@ -1,6 +1,6 @@
 ---
 name: feedback-triage
-description: Orchestrateur du traitement quotidien des feedbacks beta TestFlight. Collecte les retours App Store Connect, les regroupe par problème, délègue les correctifs à task-mobile pour `mobile/` ou à task-ingestion pour le backend, et délivre un rapport de go/no-go. Lancé par scripts/testflight_triage.sh.
+description: Orchestrateur du traitement quotidien des feedbacks beta TestFlight. Collecte les retours App Store Connect et les liens refusés / imports en échec de dev, les regroupe par problème, délègue les correctifs à task-mobile pour `mobile/` ou à task-ingestion pour le backend, et délivre un rapport de go/no-go. Lancé par scripts/testflight_triage.sh.
 tools: Bash, Read, Edit, Write, Grep, Glob, Agent
 model: opus
 effort: high
@@ -43,7 +43,12 @@ feedbacks que les beta testeurs iOS ont déposés dans App Store Connect (onglet
 3. Construis la liste des feedbacks **déjà proposés et en attente de décision** :
    `git branch --list 'feedback/*'`. Pour chaque branche, les ids traités sont dans le message du
    dernier commit (lignes `Feedback-Id:`) — `git log -1 --format=%B <branche>`.
-4. Écris l'union des deux listes dans `.testflight-feedback/skip-ids.txt`, un id par ligne.
+   Fais de même pour les signaux d'ingestion (Phase 1b) : leurs ids sont dans la table « Signaux
+   d'ingestion tranchés » du registre, et sur les lignes `Ingestion-Id:` du dernier commit des
+   branches `feedback/*`.
+4. Écris l'union de ces listes dans `.testflight-feedback/skip-ids.txt`, un id par ligne. Les deux
+   collecteurs lisent ce même fichier : les ids des deux sources ne se recouvrent pas
+   (`Feedback-Id` Apple opaques, ids de job UUID, `req-…` pour un événement de log).
 
 La déduplication est **ancrée sur les identifiants**, jamais sur une date de dernier run. C'est la
 convention du dépôt, posée dans l'en-tête de `.github/workflows/mobile-build-watch.yml` : un
@@ -65,14 +70,56 @@ face au build courant.
 Si le script sort non-zéro : c'est un échec du **contrôle**, pas un feedback. Va directement en
 Phase 6 avec un rapport d'échec, et sors non-zéro toi aussi.
 
+## Phase 1b — Liens refusés et imports en échec
+
+Seconde source, à côté des feedbacks (task-648) : ce qu'un testeur ne signale pas. Un lien que le
+serveur refuse, ou un import qui échoue, ne lui montre qu'une carte « Échec de l'import » ; le
+24 novembre 2026, un lien Facebook `/share/<code>/` refusé n'a été découvert qu'une semaine plus
+tard, par hasard. Le tri le remonte le jour même.
+
+```
+.venv/bin/python3 scripts/triage_ingestion_failures.py --env dev --profile second-brain-app \
+  --since-hours <N> --skip-ids-file .testflight-feedback/skip-ids.txt \
+  > .testflight-feedback/ingestion-$(date +%F).json
+```
+
+`dev` est l'environnement des testeurs : `prod` n'a jamais servi de trafic. Le script lit les
+événements `media.ingest.unsupported_url` des logs de l'API (rétention 14 jours) et les jobs
+`failed` de `processing_jobs-dev`. Il ne sérialise qu'une liste blanche : id, date, plateforme,
+hôte, **forme** du chemin (`/share/<code>/`, `/wiki/<slug>`), code d'échec, étape. Jamais d'id
+utilisateur, d'e-mail, d'URL complète, de titre ni de message libre — ne va pas les chercher
+ailleurs pour les mettre dans le rapport. Pour diagnostiquer, l'id suffit : la ligne
+`processing_jobs-dev` d'un job, ou `filter request_id = "<id sans le préfixe req->"` dans Logs
+Insights pour un lien refusé. Ce que tu y lis sert au diagnostic, ne le recopie pas.
+
+S'il sort non-zéro (profil AWS expiré, droits manquants) : c'est un échec de ce **contrôle**, pas
+un signal. Dis-le dans le rapport comme tel, à part, et continue le tri des feedbacks — les deux
+sources ne s'empêchent pas l'une l'autre.
+
+**Regroupement.** Ici, et contrairement aux feedbacks, la clé est mécanique : ce sont des
+enregistrements structurés, pas de la prose. Un groupe = (plateforme, ou hôte quand la plateforme
+est absente ou `web` ; forme du chemin ; code d'échec). Pour chaque groupe : le nombre, la première
+et la dernière date, l'étape, et **un diagnostic** que tu établis en lisant le code et le détail des
+ids (classifieur, résolveur, worker, fournisseur). Trois sorties, comme en Phase 4 :
+
+| Le groupe relève de | Sortie |
+|---|---|
+| notre code (une forme de lien qu'on devrait lire, un résolveur cassé, un code d'échec erroné) | branche de code par **`task-ingestion`** (Phase 5), commit portant une ligne `Ingestion-Id: <id>` par id du groupe |
+| un choix non tranché (supporter une nouvelle source, un fournisseur à changer) | proposition de tâche backlog dans le rapport |
+| rien à corriger chez nous (page derrière connexion, média supprimé, panne passagère d'un fournisseur) | listé au rapport avec le diagnostic, pour inscription `no-action` au registre |
+
 ## Phase 2 — Ce qui est réellement nouveau
 
 Un feedback est nouveau si et seulement si son id n'est **ni** dans le registre **ni** porté par une
 branche `feedback/*`. Les autres, tu les ignores en silence — ils ont déjà été tranchés ou ils
 attendent déjà une décision.
 
-Si rien n'est nouveau **et** qu'aucune branche `feedback/*` n'attend de décision : ne délivre aucun
-message, écris seulement une ligne de journal, et termine avec succès. Le silence est le
+La même règle vaut pour les signaux de la Phase 1b, sur leurs ids : le script a déjà retiré ceux du
+fichier d'ids à ignorer.
+
+Si rien n'est nouveau — ni feedback ni signal d'ingestion — **et** qu'aucune branche `feedback/*`
+n'attend de décision : ne délivre aucun message, écris seulement une ligne de journal, et termine
+avec succès. Le silence est le
 comportement correct d'un matin sans retour.
 
 ## Phase 3 — Regroupement : c'est ton jugement, pas une heuristique
@@ -122,6 +169,12 @@ correctif** et non d'après la plateforme d'où vient le retour :
 Un défaut backend n'est donc plus condamné à sortir en proposition de tâche backlog faute d'agent :
 il sort en branche, comme un défaut mobile. Ne le renvoie au backlog que si le motif est le bon —
 un design ou un choix technique non tranché, pas l'absence d'agent compétent.
+
+Pour un groupe de la Phase 1b, donne à `task-ingestion` la clé du groupe (plateforme ou hôte,
+forme du chemin, code d'échec), son nombre et ses dates, ton diagnostic, et ses ids — avec la
+consigne de lire le détail dans `-dev` (`AWS_PROFILE=second-brain-app`, `eu-west-3`) et de terminer
+par un commit portant une ligne `Ingestion-Id: <id>` par id couvert, sans jamais écrire d'URL
+complète ni d'id utilisateur dans le code, la tâche ou le message.
 
 Un même groupe peut demander les deux : un correctif backend et sa contrepartie mobile. Spawn alors
 les deux agents, **sur deux branches distinctes**, pour que l'owner puisse trancher séparément. Si
@@ -200,6 +253,12 @@ Pour chaque amélioration proposée :
 Termine par les feedbacks sans branche (tâche backlog proposée, ou rien d'exploitable) avec leur
 raison.
 
+Puis une section **« Liens refusés et imports en échec »** (Phase 1b) : un paragraphe par groupe
+nouveau — clé du groupe, nombre, première et dernière date, étape, diagnostic, et sa sortie
+(branche et commande de go, tâche backlog proposée, ou `no-action` à inscrire). Ajoutes-y l'échec du
+contrôle s'il y en a eu un. Les ids y figurent, puisque le registre les inscrira ; une URL complète,
+jamais.
+
 **Délivrance.** N'utilise ni `ListAgents` ni `SendMessage` toi-même — ils ne voient que les sessions
 de ton propre profil, et la session cible tourne sous un compte Pro personnel isolé
 (`CLAUDE_CONFIG_DIR` dans `scripts/testflight_session.sh`), pas le tien. Prouvé cassé en pratique le
@@ -229,8 +288,10 @@ Affiche sur la sortie standard :
 ```
 === TestFlight Feedback Triage ===
 Nouveaux: N | Branches préparées: N | En attente au total: N | Sans action: N | Échecs: N
+Signaux d'ingestion: N nouveaux en N groupes | contrôle: ok|en échec
 
 + feedback/<slug> — problème (Feedback-Id: …, …) — OTA|build
++ feedback/<slug> — groupe <plateforme|hôte> <forme> <code> (Ingestion-Id: …, …)
 ~ <feedback-id> — tâche backlog proposée: <titre>
 o <feedback-id> — rien d'exploitable
 X <feedback-id> — échec: raison

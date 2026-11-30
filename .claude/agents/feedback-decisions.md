@@ -50,7 +50,10 @@ git merge --no-ff feedback/<slug>          # une fois par branche approuvée
 ```
 
 Puis inscris **une ligne par feedback tranché** dans `docs/testflight-feedback-log.md` — issue
-`merged`, avec le diagnostic. Et avant `git add`, **grep ton propre diff** :
+`merged`, avec le diagnostic. Une branche dont le commit porte des lignes `Ingestion-Id:` (un lien
+refusé ou un import en échec remonté par le tri, task-648) s'inscrit pareillement, **une ligne par
+id**, dans la table « Signaux d'ingestion tranchés » du même registre — avec les mêmes issues, y
+compris `declined` et `no-action`. C'est ce qui empêche le tri de les reproposer le lendemain. Et avant `git add`, **grep ton propre diff** :
 
 ```
 git diff -U0 | grep -inE 'AKIA|ASIA|ghp_|xox[baprs]-|sk-[a-zA-Z0-9]{20}|BEGIN .*PRIVATE KEY|[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}'

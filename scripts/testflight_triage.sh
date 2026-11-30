@@ -4,6 +4,18 @@
 # task-mobile, rédaction et délivrance du rapport — est portée par
 # .claude/agents/feedback-triage.md. Ce script ne fait que les gardes et le lancement.
 #
+# Deux sources, un seul rapport :
+#   1. les feedbacks App Store Connect (scripts/testflight_feedback.py) ;
+#   2. les liens refusés et les imports en échec de dev, que les testeurs ne
+#      signalent pas (scripts/triage_ingestion_failures.py, task-648) : les
+#      événements media.ingest.unsupported_url des logs de l'API
+#      (/aws/lambda/media-summarizer-api-dev, rétention 14 jours) et les jobs
+#      failed de processing_jobs-dev. Liste blanche de champs seulement (id, date,
+#      plateforme, hôte, forme du chemin, code d'échec, étape).
+#
+# La même fenêtre --since-hours s'applique aux deux, et la même dédup par ids
+# (registre docs/testflight-feedback-log.md + branches feedback/*).
+#
 # Usage:
 #   ./scripts/testflight_triage.sh [OPTIONS]
 #
@@ -20,6 +32,11 @@
 #     est isolée dans un CLAUDE_CONFIG_DIR séparé, sur le compte Pro perso — voir
 #     le commentaire de sa fonction claude_pro() pour le détail de la séparation.
 #   - une clé App Store Connect résolvable (cf. mobile/MOBILE_CI_CD.md)
+#   - le profil AWS second-brain-app (région eu-west-3) avec des identifiants
+#     valides, pour la seconde source : logs:StartQuery/GetQueryResults sur le
+#     groupe de logs de l'API dev, dynamodb:Query sur processing_jobs-dev
+#     (status-index). Un profil expiré n'interrompt pas le triage : la section est
+#     rapportée comme un contrôle en échec et les feedbacks sont traités quand même.
 #   - worktree.baseRef = "head" dans .claude/settings.json
 #   - une session Pro nommée « TestFlight Feedback » vivante, pour la délivrance
 #
@@ -102,6 +119,14 @@ PYTHON="${REPO_ROOT}/.venv/bin/python3"
 if ! "${PYTHON}" scripts/testflight_feedback.py --check-credentials; then
   echo "Error: credentials App Store Connect inutilisables — triage interrompu." >&2
   exit 1
+fi
+
+# Seconde source (liens refusés, imports en échec) : un profil AWS expiré n'arrête
+# pas le triage, mais se dit dès maintenant plutôt qu'au fond du rapport. Aucune
+# identité n'est affichée, seulement le verdict.
+if ! "${PYTHON}" -c "import boto3; boto3.Session(profile_name='second-brain-app', region_name='eu-west-3').client('sts').get_caller_identity()" >/dev/null 2>&1; then
+  echo "  Attention : profil AWS second-brain-app inutilisable — la section liens refusés / imports en échec sera en échec."
+  echo ""
 fi
 
 # Les worktrees de task-mobile partent du HEAD local grâce à worktree.baseRef.
