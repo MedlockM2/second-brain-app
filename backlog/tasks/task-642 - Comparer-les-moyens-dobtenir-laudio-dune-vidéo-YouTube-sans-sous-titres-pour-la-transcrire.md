@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-27 18:16'
-updated_date: '2026-11-27 18:16'
+updated_date: '2026-11-30 16:29'
 labels:
   - benchmark
   - ingestion
@@ -56,3 +56,15 @@ Quel fournisseur obtient de façon fiable, depuis notre backend, l'audio (ou une
 - [ ] #5 Le README estime le coût d'un import complet (obtention de l'audio et transcription) au barème du budget bêta, pour une vidéo de 5 minutes et une de 60 minutes
 - [ ] #6 Le README recommande dans quels cas le nouveau chemin s'applique par rapport à la voie actuelle par les sous-titres, et ce que devient un échec de ce chemin
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 — Run séquentiel du backlog (`/process-backlog`) : benchmark non lancé, la tâche reste en To Do. Aucun fichier produit.
+
+Ce qui bloque : les AC #3 et #4 exigent de vrais runs. Il faut au moins 5 vidéos YouTube sans sous-titres, dont un Short et une vidéo de plus de 30 min, sur au moins 3 solutions dont 2 acteurs Apify, plus au moins une transcription Deepgram. Ces runs sont payants : ils sont facturés aux comptes Apify et Deepgram de l'owner. L'agent ne dépense pas sur ces comptes sans un accord explicite donné en conversation. Un benchmark sans ces runs ne répondrait pas à la question posée.
+
+Ordre de grandeur, non vérifié : une quinzaine de runs Apify, entre quelques dixièmes de cent et quelques cents chacun selon l'acteur, plus environ 60 à 90 min de Deepgram à 0,0048 $/min (tarif cité dans le README de task-126). Le total reste vraisemblablement sous 5 $.
+
+Ce qu'il faut de l'owner : un accord explicite pour ces dépenses, avec un plafond (par exemple 5 $), puis relancer la tâche. Optionnel : fournir des URL de vidéos publiques aux sous-titres désactivés, dont celle de la testeuse du 26 novembre si elle est encore en ligne.
+<!-- SECTION:NOTES:END -->
