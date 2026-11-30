@@ -1,6 +1,5 @@
 import { AuthCodePage } from "./pages/AuthCodePage";
 import { AuthCallbackPage } from "./pages/AuthCallbackPage";
-import { useSyncExternalStore } from "react";
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from "react-router";
 import { AppShell } from "./components/AppShell";
 import { useI18n } from "./i18n/I18nProvider";
@@ -15,25 +14,24 @@ import { MediaPage } from "./pages/MediaPage";
 import { SearchPage } from "./pages/SearchPage";
 import { UnsortedPage } from "./pages/UnsortedPage";
 import { InstallPage } from "./pages/InstallPage";
+import { useMediaQuery } from "./lib/useMediaQuery";
 import { ReadingLanguagePage } from "./pages/ReadingLanguagePage";
 import { SessionProvider, useSession } from "./session/SessionProvider";
 
-/** The width under which the app is not rendered at all (owner decision, point 1). */
-const DESKTOP_QUERY = "(min-width: 900px)";
-
-function subscribeWidth(onChange: () => void): () => void {
-  const query = window.matchMedia(DESKTOP_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-}
-
-const isDesktop = () => window.matchMedia(DESKTOP_QUERY).matches;
+/**
+ * The screens that get the install page instead of the app (owner decision,
+ * point 1: no phone version of the web app): a touch screen without a mouse,
+ * under 900 px. A computer always gets the app, however narrow its window — a
+ * browser's side panel, Deepn's own extension included, takes width from the
+ * tab, and a narrowed window is not a phone.
+ */
+const PHONE_QUERY = "(hover: none) and (pointer: coarse) and (max-width: 899px)";
 
 export function App() {
-  // A layout rule of the same SPA, not a server redirect: below 900 px neither
+  // A layout rule of the same SPA, not a server redirect: on a phone neither
   // the session nor the router mounts, so no request leaves for the API either.
-  const desktop = useSyncExternalStore(subscribeWidth, isDesktop);
-  if (!desktop) return <InstallPage />;
+  const phone = useMediaQuery(PHONE_QUERY);
+  if (phone) return <InstallPage />;
 
   return (
     <SessionProvider>

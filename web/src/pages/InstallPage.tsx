@@ -3,10 +3,10 @@ import { Config } from "../config";
 import { useI18n } from "../i18n/I18nProvider";
 
 /**
- * What a screen narrower than 900 px gets instead of the app (owner decision
- * of 2026-10-11, points 1 and 6): the name, one sentence, the two stores — and
- * no way through to the desktop layout. The phone layout of the mockup is for
- * later.
+ * What a phone gets instead of the app (owner decision of 2026-10-11, points 1
+ * and 6; `PHONE_QUERY` in App.tsx): the name, one sentence, the two stores —
+ * and no way through to the desktop layout. The phone layout of the mockup is
+ * for later.
  */
 export function InstallPage() {
   const { tw } = useI18n();

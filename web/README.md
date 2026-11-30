@@ -14,7 +14,7 @@ is authoritative screen by screen). The decision behind it is
   `X-Session-Transport: cookie`; the refresh token is an `HttpOnly` cookie set by the request host
   (task-473, `docs/AUTHENTICATION_SETUP.md`). The access token lives in memory only — never in
   `localStorage`. A page load reopens the session with one `/refresh`.
-- **Under 900 px** the app is not rendered: only the install page (`src/pages/InstallPage.tsx`).
+- **On a phone** (a touch screen without a mouse, under 900 px) the app is not rendered: only the install page (`src/pages/InstallPage.tsx`). A computer gets the app at any window width, a side panel open beside it included.
 - **i18n**: the shared catalogues, plus the web app's own labels in `src/i18n/` (11 languages,
   `en` is the reference and a missing key is a `tsc` error). The interface language follows the
   browser unless one is chosen in My account; the choice, like the theme, stays in this browser.
@@ -60,7 +60,7 @@ applying that configuration; direct local calls do not share the hosted session.
    `http://localhost:5173/auth/callback`. Les deux boutons passent par Cognito ; aucun SDK
    fournisseur ni identifiant OAuth supplémentaire n’est intégré au bundle. Voir
    `docs/AUTHENTICATION_SETUP.md` pour la bascule et les secrets de fédération.
-3. `npm run dev` in `web/`, and open http://localhost:5173 in a window at least 900 px wide.
+3. `npm run dev` in `web/`, and open http://localhost:5173.
 
 Local Vite with direct calls to the dev API:
 

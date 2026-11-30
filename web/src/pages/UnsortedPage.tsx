@@ -171,7 +171,7 @@ export function UnsortedPage() {
 
   return (
     <main className="review">
-      <section className="pane" aria-label={t("unsortedReview.title")}>
+      <section className="pane review-queue" aria-label={t("unsortedReview.title")}>
         <header className="pane-head">
           <h1 className="pane-title grow" style={{ fontSize: 15 }}>
             {t("unsortedReview.title")}

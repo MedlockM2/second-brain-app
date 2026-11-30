@@ -55,7 +55,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
         await signIn("/login", credentials);
         if (link) {
           // Signed in to the account holding the address: add the refused provider.
-          try { await startSocialSignIn(link.provider, "link"); return; }
+          try { await startSocialSignIn(link.provider, { purpose: "link", returnTo: after }); return; }
           catch { setPendingLink(null); }
         }
         navigate(after, { replace: true });
@@ -72,7 +72,7 @@ export function AuthPage({ mode }: { mode: "login" | "register" }) {
   async function social(provider: SocialProvider) {
     if (busy) return;
     setBusy(true); setError(null);
-    try { await startSocialSignIn(provider); }
+    try { await startSocialSignIn(provider, { returnTo: after }); }
     catch (caught) { setError(authErrorKey(caught)); setBusy(false); }
   }
 

@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router";
 import { useI18n } from "../../i18n/I18nProvider";
+import { useMediaQuery } from "../../lib/useMediaQuery";
 import { Icon, type IconName } from "../Icon";
 
 /**
@@ -24,6 +25,13 @@ export type PaneSpec = {
 const STORAGE_KEY = "deepn.panes";
 
 type Folded = { left: boolean; right: boolean };
+type Side = keyof Folded;
+
+/**
+ * Under this window width the three panes do not fit side by side: the
+ * discussion stays, with one side pane open at most.
+ */
+const NARROW = "(max-width: 1099px)";
 
 function readFolded(): Folded {
   try {
@@ -41,6 +49,11 @@ function readFolded(): Folded {
  * never does. `wideRight` widens the AI pane while it shows an artifact. The
  * folding is a per-browser preference, kept across pages.
  *
+ * In a narrow window (a side panel beside the tab, a browser zoom) one side
+ * pane at most stays open: opening one folds the other. What is open there
+ * follows the wide preference until the reader picks, and that pick is not
+ * written over the preference, which belongs to the wide layout.
+ *
  * `band` sits above the panes: the Digest puts its period strip there.
  */
 export function Panes({
@@ -57,11 +70,20 @@ export function Panes({
   band?: ReactNode;
 }) {
   const [folded, setFolded] = useState<Folded>(readFolded);
+  const narrow = useMediaQuery(NARROW);
+  // The side the reader opened in a narrow window; undefined until they pick one.
+  const [narrowSide, setNarrowSide] = useState<Side | null | undefined>(undefined);
   const [params] = useSearchParams();
   const selectedArtifact = params.get("artifactId");
   const [rightChoice, setRightChoice] = useState<string | null>(null);
-  const fold = (side: keyof Folded, value: boolean) => {
-    if (side === "right") setRightChoice(selectedArtifact);
+  // A newly selected artifact opens the AI pane, until the reader folds or opens a pane.
+  const artifactOpens = wideRight && !!selectedArtifact && rightChoice !== selectedArtifact;
+  const fold = (side: Side, value: boolean) => {
+    if (side === "right" || narrow) setRightChoice(selectedArtifact);
+    if (narrow) {
+      setNarrowSide(value ? null : side);
+      return;
+    }
     setFolded((current) => {
       const next = { ...current, [side]: value };
       try {
@@ -73,18 +95,25 @@ export function Panes({
     });
   };
 
-  const rightFolded = folded.right && !(wideRight && selectedArtifact && rightChoice !== selectedArtifact);
+  let leftFolded = folded.left;
+  let rightFolded = folded.right && !artifactOpens;
+  if (narrow) {
+    const preferred: Side | null = !folded.left ? "left" : !folded.right ? "right" : null;
+    const open = artifactOpens ? "right" : narrowSide === undefined ? preferred : narrowSide;
+    leftFolded = open !== "left";
+    rightFolded = open !== "right";
+  }
   const columns = [
-    folded.left ? "56px" : "minmax(0, 1.1fr)",
+    leftFolded ? "56px" : "minmax(0, 1.1fr)",
     "minmax(0, 1fr)",
-    rightFolded ? "56px" : wideRight ? "minmax(0, 1.1fr)" : "400px",
+    rightFolded ? "56px" : wideRight || narrow ? "minmax(0, 1.1fr)" : "400px",
   ].join(" ");
 
   return (
     <div className="work">
       {band}
       <div className="panes" style={{ gridTemplateColumns: columns }}>
-        <Pane spec={left} side="left" folded={folded.left} onFold={(v) => fold("left", v)} />
+        <Pane spec={left} side="left" folded={leftFolded} onFold={(v) => fold("left", v)} />
         <Pane spec={mid} side="mid" folded={false} />
         <Pane spec={right} side="right" folded={rightFolded} onFold={(v) => fold("right", v)} />
       </div>

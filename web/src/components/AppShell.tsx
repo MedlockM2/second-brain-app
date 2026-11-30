@@ -1,5 +1,5 @@
 import type { UnsortedCountResponse } from "@media-summarizer/core/types/organization";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, NavLink, Outlet, useLocation, useNavigate, useSearchParams } from "react-router";
 import { apiRequest } from "../api";
 import { useOnMediaSaved } from "../lib/mediaSaved";
@@ -15,6 +15,11 @@ import { mediaPath } from "../routes";
  * The horizontal bar of the owner's direction (mockup `appbar()` in
  * dir_owner.js): logo, Home, Library, Digest, Unsorted · N, full-text search,
  * Add, theme, My account. Each destination is a route the screen tasks fill.
+ *
+ * A narrower window — a side panel open beside the tab, a browser zoom — never
+ * pushes Add or My account out of it: the search narrows, then the name and
+ * Add's label go, then the search folds into an icon, then the theme button
+ * goes (My account › Theme keeps it). Past that, the tabs scroll (styles.css).
  */
 export function AppShell() {
   const { t, tw } = useI18n();
@@ -36,7 +41,7 @@ export function AppShell() {
       <header className="bar">
         <Link to="/" className="logo">
           <LogoMark />
-          <b className="headline">Deepn</b>
+          <b className="headline logo-name">Deepn</b>
         </Link>
         <nav className="tabs" aria-label={tw("nav.mainA11y")}>
           {tab("/", t("tabs.home"), true)}
@@ -52,13 +57,13 @@ export function AppShell() {
         <button type="button" className="icon-btn" aria-label={t("recording.entry")} title={t("recording.entry")} onClick={() => add.open({ recordAudio: true })}>
           <Icon name="mic-outline" />
         </button>
-        <button type="button" className="btn primary" onClick={() => add.open()}>
+        <button type="button" className="btn primary bar-add" aria-label={tw("nav.add")} title={tw("nav.add")} onClick={() => add.open()}>
           <Icon name="add" size={18} />
-          <span>{tw("nav.add")}</span>
+          <span className="bar-add-label">{tw("nav.add")}</span>
         </button>
         <button
           type="button"
-          className="icon-btn"
+          className="icon-btn bar-theme"
           aria-label={tw(scheme === "dark" ? "nav.themeToLight" : "nav.themeToDark")}
           onClick={toggle}
         >
@@ -158,29 +163,75 @@ function SearchField() {
   return <SearchForm key={current} initial={current} />;
 }
 
+/**
+ * In a narrow window the field folds into an icon (styles.css); the icon opens
+ * it over the whole bar, and Escape, the close button or leaving it folds it back.
+ */
 function SearchForm({ initial }: { initial: string }) {
-  const { tw } = useI18n();
+  const { t, tw } = useI18n();
   const navigate = useNavigate();
   const [query, setQuery] = useState(initial);
+  const [open, setOpen] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const opener = useRef<HTMLButtonElement>(null);
+  const label = tw("nav.searchPlaceholder");
+
+  useEffect(() => {
+    if (open) input.current?.focus();
+  }, [open]);
+
+  const close = () => {
+    setOpen(false);
+    opener.current?.focus();
+  };
 
   const onSubmit = (event: FormEvent) => {
     event.preventDefault();
     const q = query.trim();
-    if (q) navigate(`/search?q=${encodeURIComponent(q)}`);
+    if (!q) return;
+    setOpen(false);
+    navigate(`/search?q=${encodeURIComponent(q)}`);
   };
 
   return (
-    <form role="search" onSubmit={onSubmit}>
-      <label className="field bar-search">
+    <>
+      <button
+        ref={opener}
+        type="button"
+        className="icon-btn bar-search-open"
+        aria-label={label}
+        title={label}
+        aria-expanded={open}
+        onClick={() => setOpen(true)}
+      >
         <Icon name="search-outline" size={18} />
-        <input
-          type="search"
-          placeholder={tw("nav.searchPlaceholder")}
-          aria-label={tw("nav.searchPlaceholder")}
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      </label>
-    </form>
+      </button>
+      <form
+        role="search"
+        className={open ? "bar-search open" : "bar-search"}
+        onSubmit={onSubmit}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && open) close();
+        }}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOpen(false);
+        }}
+      >
+        <label className="field">
+          <Icon name="search-outline" size={18} />
+          <input
+            ref={input}
+            type="search"
+            placeholder={label}
+            aria-label={label}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <button type="button" className="icon-btn bar-search-close" aria-label={t("common.close")} title={t("common.close")} onClick={close}>
+          <Icon name="close" size={18} />
+        </button>
+      </form>
+    </>
   );
 }

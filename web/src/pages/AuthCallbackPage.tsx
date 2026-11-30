@@ -12,13 +12,13 @@ export function AuthCallbackPage() {
   const [failed, setFailed] = useState<TranslationKey | null>(null);
   useEffect(() => {
     if (status === "restoring") return;
-    void completeSocialSignIn().then((outcome) => {
-      if (outcome === "done") navigate("/", { replace: true });
-    }).catch((caught: unknown) => {
+    void completeSocialSignIn().then((result) => {
+      // Back to the page the sign-in was asked from: My account › Browser extension, for one.
+      if (result.outcome === "done") navigate(result.returnTo, { replace: true });
       // A refused address goes back to sign-in, which explains the link to make.
-      if (pendingLink()) navigate("/login", { replace: true });
-      else setFailed(authErrorKey(caught));
-    });
+      else if (result.outcome === "failed" && pendingLink()) navigate("/login", { replace: true, state: { from: result.returnTo } });
+      else if (result.outcome === "failed") setFailed(authErrorKey(result.error));
+    }).catch((caught: unknown) => setFailed(authErrorKey(caught)));
   }, [navigate, status]);
   // A failed link leaves the session open: the way out is the app, not sign-in.
   const exit = status === "signedIn" ? "/" : "/login";
