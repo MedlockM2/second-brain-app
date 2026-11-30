@@ -11,9 +11,16 @@ four formats.
 
 So this module *draws* the sheet, from the parse output the worker already holds
 (§3.7): the first table of the markdown, rendered as a header-banded grid. No new
-dependency -- Pillow is already in the ``worker`` extra -- and no font package
-either, since ``ImageFont.load_default(size=...)`` returns a scalable font
-bundled inside Pillow while the Lambda base image ships none.
+dependency -- Pillow is already in the ``worker`` extra. The text is set in
+**Noto Sans**, Bold for the header row and Regular below, embedded in the package
+and served by ``drawing_font`` (task-644): the Lambda base image ships no font,
+and the one built into Pillow has no accented letter, which drew "Café" as "Caf"
+and a box.
+
+**No drawing rather than a box.** Every label is checked against the embedded
+font before anything is drawn; a sheet whose visible cells hold a character Noto
+Sans does not cover -- Chinese, Japanese, Arabic, Hindi -- returns ``None``, and
+the tile keeps its media-type glyph.
 
 It is a preview of the data, not a photograph of a page: a chart-only sheet
 renders as its underlying cells, and merged cells flatten. Best-effort like every
@@ -31,6 +38,8 @@ import logging
 import re
 from io import BytesIO
 from typing import List, Optional
+
+from media_summarizer.core.services import drawing_font
 
 logger = logging.getLogger(__name__)
 
@@ -139,7 +148,7 @@ def render_first_sheet_preview(markdown: str) -> Optional[bytes]:
         return None
 
     try:
-        from PIL import Image, ImageDraw, ImageFont
+        from PIL import Image, ImageDraw
     except ImportError:
         logger.warning("Pillow is not installed in this image; sheet preview skipped")
         return None
@@ -164,17 +173,32 @@ def render_first_sheet_preview(markdown: str) -> Optional[bytes]:
 
         image = Image.new("RGB", (PREVIEW_WIDTH, PREVIEW_HEIGHT), _SURFACE)
         draw = ImageDraw.Draw(image)
-        header_font = ImageFont.load_default(size=body_size + 2)
-        body_font = ImageFont.load_default(size=body_size)
+        header_font = drawing_font.font(body_size + 2, bold=True)
+        body_font = drawing_font.font(body_size)
 
         grid_width = PREVIEW_WIDTH - 2 * _PADDING
         column_width = grid_width / columns
         text_width = column_width - 2 * _CELL_PADDING
 
+        # Every label first, so a character the font lacks stops the preview
+        # before anything is drawn: no drawing rather than a box.
+        labels: List[List[str]] = []
+        for index, row in enumerate(visible):
+            is_header = index == 0
+            font = header_font if is_header else body_font
+            row_labels = [
+                _truncate(draw, row[column] if column < len(row) else "", font, text_width)
+                for column in range(columns)
+            ]
+            if not all(drawing_font.covers(label, bold=is_header) for label in row_labels):
+                logger.info("Sheet holds text outside the embedded font; sheet preview skipped")
+                return None
+            labels.append(row_labels)
+
         # The block is centred vertically: this canvas *is* 16:9, so nothing is
         # cropped out of it later and there is no top band to align to.
         y = (PREVIEW_HEIGHT - row_height * len(visible)) / 2
-        for index, row in enumerate(visible):
+        for index, row_labels in enumerate(labels):
             is_header = index == 0
             if is_header:
                 band = _HEADER_BAND
@@ -189,9 +213,7 @@ def render_first_sheet_preview(markdown: str) -> Optional[bytes]:
                 )
 
             font = header_font if is_header else body_font
-            for column in range(columns):
-                cell = row[column] if column < len(row) else ""
-                label = _truncate(draw, cell, font, text_width)
+            for column, label in enumerate(row_labels):
                 if not label:
                     continue
                 draw.text(

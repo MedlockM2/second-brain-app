@@ -3,9 +3,10 @@ id: TASK-644
 title: >-
   Embarquer une police pour les images que dessine le serveur, et ne plus
   afficher de carrés à la place des accents dans l'aperçu XLSX
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-27 18:58'
+updated_date: '2026-11-30 16:31'
 labels:
   - ingestion
   - backend
@@ -14,6 +15,12 @@ dependencies: []
 documentation:
   - media_summarizer/core/services/sheet_preview.py
   - docs/research/task-343-document-page-render/README.md
+modified_files:
+  - media_summarizer/assets/fonts/NotoSans-Regular.ttf
+  - media_summarizer/assets/fonts/NotoSans-Bold.ttf
+  - media_summarizer/assets/fonts/OFL.txt
+  - media_summarizer/core/services/drawing_font.py
+  - media_summarizer/core/services/sheet_preview.py
 priority: medium
 type: bug
 ordinal: 241000
@@ -49,9 +56,32 @@ Sur -dev, importer un XLSX dont les cellules contiennent des accents (par exempl
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 Les fichiers Noto Sans Regular et Bold (TTF statiques) et leur licence OFL.txt sont versionnés dans un seul dossier du package media_summarizer, donc embarqués dans l'image worker par le COPY existant ; aucun Dockerfile n'est modifié pour cela.
-- [ ] #2 Un seul module fournit cette police à tout dessin fait par le serveur. sheet_preview.py l'utilise, et plus aucun appel à ImageFont.load_default ne subsiste dans media_summarizer/ (vérifiable par grep).
-- [ ] #3 Ce module permet de savoir si la police couvre un texte donné. L'aperçu XLSX renonce à se dessiner (la vignette garde son glyphe) quand un texte qu'il afficherait contient un caractère non couvert, au lieu de dessiner un carré.
-- [ ] #4 La docstring de sheet_preview.py ne dit plus qu'aucune police n'est nécessaire, et nomme la police embarquée ainsi que la règle « pas de dessin plutôt qu'un carré ».
-- [ ] #5 ruff et mypy passent sans erreur sur les fichiers modifiés.
+- [x] #1 Les fichiers Noto Sans Regular et Bold (TTF statiques) et leur licence OFL.txt sont versionnés dans un seul dossier du package media_summarizer, donc embarqués dans l'image worker par le COPY existant ; aucun Dockerfile n'est modifié pour cela.
+- [x] #2 Un seul module fournit cette police à tout dessin fait par le serveur. sheet_preview.py l'utilise, et plus aucun appel à ImageFont.load_default ne subsiste dans media_summarizer/ (vérifiable par grep).
+- [x] #3 Ce module permet de savoir si la police couvre un texte donné. L'aperçu XLSX renonce à se dessiner (la vignette garde son glyphe) quand un texte qu'il afficherait contient un caractère non couvert, au lieu de dessiner un carré.
+- [x] #4 La docstring de sheet_preview.py ne dit plus qu'aucune police n'est nécessaire, et nomme la police embarquée ainsi que la règle « pas de dessin plutôt qu'un carré ».
+- [x] #5 ruff et mypy passent sans erreur sur les fichiers modifiés.
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+2026-11-30 — Run séquentiel du backlog (`/process-backlog`).
+
+## Ce qui a été fait
+- `media_summarizer/assets/fonts/` contient `NotoSans-Regular.ttf` (431 364 o), `NotoSans-Bold.ttf` (432 376 o) et `OFL.txt` (SIL OFL 1.1, « Copyright 2022 The Noto Project Authors »), soit environ 0,86 Mo. Ce sont les TTF statiques non hintés du dépôt officiel `notofonts/notofonts.github.io` (`fonts/NotoSans/unhinted/ttf/`), et la licence vient de `notofonts/latin-greek-cyrillic`. Le `COPY media_summarizer/` existant les met dans l'image worker : aucun Dockerfile n'est touché.
+- Un seul module, `core/services/drawing_font.py` :
+  - `font(size, bold=False)` renvoie un `FreeTypeFont` mis en cache, avec import paresseux de Pillow ;
+  - `covers(text, bold=False)` dit si chaque caractère a un glyphe. Pillow n'exposant pas la couverture, le module lit la table `cmap` du TTF (sous-tables Unicode format 4 et 12, glyphe ≠ 0) : 2 965 points de code pour chaque graisse.
+- `sheet_preview.py` utilise Noto Sans Bold pour la ligne d'en-tête et Regular pour le reste. Il calcule d'abord tous les libellés affichés (après troncature) et renvoie `None` si l'un d'eux contient un caractère non couvert : la vignette garde son glyphe. La docstring nomme la police et la règle « pas de dessin plutôt qu'un carré ».
+- `grep -rn load_default media_summarizer/` ne renvoie plus rien.
+
+## Vérifié
+- `ruff check .` et `mypy media_summarizer` sont propres (230 fichiers).
+- Rendu réel en local avec Pillow 11 : un tableur « Produit / Catégorie / Prix / Été 2026 » avec « Café crème », « 12 € », « Crêpe… », « Ñandú », « ß » et « Bánh mì Việt » s'affiche correctement, en-tête en gras, sans aucun carré.
+- Un tableur japonais renvoie `None`, de même qu'un tableur latin avec une cellule « 東京 » visible.
+- `covers` renvoie True pour é è à ç — € ñ ü ß ệ Ω Ж, et False pour 日 et ع.
+
+## Pour l'owner, après le push
+La vérification de la note de la tâche reste à faire sur -dev : un XLSX accentué affiche ses accents, un XLSX japonais garde son glyphe. Les aperçus déjà stockés ne sont pas régénérés.
+<!-- SECTION:NOTES:END -->
