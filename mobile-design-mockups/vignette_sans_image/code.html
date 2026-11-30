@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vignette sans image — pistes</title>
+<!--
+  Généré par _build/build.mjs : ne pas éditer à la main.
+  Maquette autonome : ni <link>, ni <script>, ni <img>, aucune requête réseau.
+  Glyphes Ionicons extraits de la fonte embarquée par l'app
+  (@expo/vector-icons, Ionicons.ttf) via fontTools, comme les autres maquettes.
+  Couleurs, rayons, espacements et géométrie de la ligne recopiés de
+  mobile/src/constants/theme.ts et mobile/src/components/MediaListCard.tsx.
+  Les images (YouTube) sont des dégradés CSS ; les icônes de site de la piste B
+  sont des substituts dessinés, pas les vraies.
+-->
+<style>
+  :root {
+    --background: #fcf9f6;
+    --surface: #ffffff;
+    --text-main: #2b2d42;
+    --text-muted: #8d99ae;
+    --text-subtle: #5c6880;
+    --primary: #ffcb05;
+    --shadow-soft: 0 8px 24px rgba(43, 45, 66, 0.04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #efebe7;
+    color: var(--text-main);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .ic { display: block; fill: currentColor; }
+  .page-head { max-width: 1100px; padding: 32px 32px 8px; }
+  .page-head h1 { font-size: 28px; letter-spacing: -0.5px; margin: 0 0 8px; }
+  .page-head p { font-size: 15px; line-height: 1.55; color: var(--text-subtle); margin: 0 0 6px; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, 390px);
+    gap: 28px;
+    padding: 24px 32px 48px;
+    align-items: start;
+  }
+  .col header { padding: 0 4px 14px; min-height: 232px; }
+  .col h2 { font-size: 19px; margin: 8px 0 8px; letter-spacing: -0.2px; }
+  .col p { font-size: 13.5px; line-height: 1.5; color: var(--text-subtle); margin: 0 0 6px; }
+  .col p.cost { color: var(--text-main); font-weight: 600; }
+  .tag { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; }
+  .tag-now { background: #e3dfdc; color: var(--text-subtle); }
+  .tag-simple { background: #d4e9d2; color: #275029; }
+  .tag-bold { background: var(--primary); color: #1c1b1a; }
+
+  /* --- The phone: the Library list, at 390pt --- */
+  .phone { width: 390px; background: var(--background); border-radius: 28px; padding: 16px 0 0; box-shadow: 0 1px 0 rgba(0,0,0,.04), 0 12px 32px rgba(43,45,66,.08); overflow: hidden; }
+  .card {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 12px;
+    margin: 0 16px 16px;
+    box-shadow: var(--shadow-soft);
+  }
+  .content { display: flex; align-items: center; gap: 16px; }
+  .cover {
+    position: relative;
+    flex: none;
+    width: 112px; height: 63px;
+    border-radius: 12px;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+  }
+  .text { flex: 1; min-width: 0; padding: 4px 0; display: flex; flex-direction: column; gap: 2px; }
+  .meta { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+  .badge { font-size: 13px; font-weight: 700; letter-spacing: .5px; padding: 2px 8px; border-radius: 8px; color: var(--text-main); }
+  .age { font-size: 13px; color: var(--text-muted); }
+  .title { font-size: 16px; font-weight: 700; line-height: 22px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .sub { font-size: 13px; color: var(--text-subtle); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* B — site icon */
+  .siteicon { width: 34px; height: 34px; border-radius: 9px; display: flex; align-items: center; justify-content: center; line-height: 1; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
+  .siteicon.round { border-radius: 50%; }
+
+  /* C — illuminated initial */
+  .lettrine {
+    position: absolute;
+    left: 10px; bottom: -13px;
+    font-family: "New York", "Iowan Old Style", Georgia, "Times New Roman", serif;
+    font-weight: 700;
+    font-size: 84px;
+    line-height: 1;
+    opacity: .9;
+  }
+
+  /* D — content as picture */
+  .wave { display: flex; align-items: center; gap: 2px; height: 34px; margin-top: -8px; }
+  .wave i { display: block; width: 2px; border-radius: 1px; }
+  .dur { position: absolute; right: 7px; bottom: 5px; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .paper { background: #fff8d9; justify-content: flex-start; align-items: flex-start; padding: 7px 9px; }
+  .paper p { margin: 0; font-family: "New York", "Iowan Old Style", Georgia, serif; font-style: italic; font-size: 9.5px; line-height: 12.5px; color: #4b4535; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .page { background: #fff; border: 1px solid #ebe7e5; flex-direction: column; justify-content: flex-start; align-items: stretch; padding: 6px 8px; gap: 3px; }
+  .pg-mast { font-family: "Times New Roman", serif; font-weight: 700; font-size: 9px; text-align: center; border-bottom: 1px solid #ddd; padding-bottom: 2px; }
+  .pg-bar { display: flex; align-items: center; gap: 4px; }
+  .pg-dot { width: 9px; height: 9px; border-radius: 50%; background: #ff4500; }
+  .pg-sub { font-size: 7.5px; font-weight: 700; color: #555; }
+  .pg-h { font-family: Georgia, serif; font-weight: 700; font-size: 8.5px; line-height: 10px; max-height: 20px; flex: none; color: #111; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .pg-l { height: 3px; border-radius: 2px; background: #e4e1de; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute"><symbol id="i-headset-outline" viewBox="0 0 512 512"><path d="M233 97Q240 97 255.5 97.0Q271 97 278 97Q345 105 400 152Q474 215 480 308Q481 339 467 389Q454 429 444 454Q430 486 406 509Q390 526 372 535Q343 549 317 541Q301 536 287 524Q272 510 279 491Q280 486 324.5 408.5Q369 331 372 327Q380 316 396 316Q405 316 418 324Q435 334 443 344Q445 347 446 342Q446 341 446 338Q456 286 424 230Q400 187 358.0 160.0Q316 133 269 129Q216 124 166.0 152.5Q116 181 88 230Q64 273 64 319Q64 341 67 346Q68 347 69 344Q77 334 94 324Q107 316 116 316Q132 316 140 327Q143 331 187.5 408.5Q232 486 233 491Q240 510 225 524Q211 536 195 541Q151 555 106 510Q91 495 80 477Q67 455 51 406Q30 344 32 308Q37 238 82 182Q98 162 118 146Q170 104 233 97ZM108 353Q96 360 93 367Q88 376 88 394Q88 413 94 432Q107 467 132 490Q162 519 184 511Q188 509 196 505L203 501L202 498Q200 495 159.0 422.5Q118 350 117.0 349.0Q116 348 108 353ZM413 359Q413 359 413 359Q410 356 403 352Q403 352 396 348L395 350Q394 352 352.0 426.0Q310 500 309.5 500.5Q309 501 312.5 503.0Q316 505 321.0 507.5Q326 510 328 511Q340 515 358.5 505.5Q377 496 392 478Q415 449 423 416Q427 393 423 376Q420 365 413 359Z"/></symbol>
+<symbol id="i-document-text-outline" viewBox="0 0 512 512"><path d="M192 96Q241 96 249.5 97.0Q258 98 266 102Q272 105 348.0 181.0Q424 257 426 263Q431 271 431.5 284.0Q432 297 432 384Q432 489 430.0 495.5Q428 502 424.5 509.5Q421 517 413.0 525.0Q405 533 397 537Q386 543 372.0 543.5Q358 544 256.0 544.0Q154 544 140.0 543.5Q126 543 115 537Q107 533 99.0 525.0Q91 517 87.5 509.5Q84 502 82.0 495.5Q80 489 80.0 320.0Q80 151 82.0 144.5Q84 138 87.5 130.5Q91 123 99.0 115.0Q107 107 115.0 103.0Q123 99 128.5 98.0Q134 97 192 96ZM240 185V128H190Q140 128 136 129Q116 134 113 155Q112 161 112.0 320.0Q112 479 113 485Q115 502 131 509L136 512H256H376L382 509Q397 501 399 485Q400 479 400 384V289L340 288Q279 288 275 286Q262 282 252.5 271.5Q243 261 241 248Q240 243 240 185ZM331 256H377L325 203L272 151V198L273 245L275 249Q277 252 281.0 254.0Q285 256 331 256ZM169 338Q172 336 257 336L342 337L345 339Q350 343 351 349Q354 362 342 367Q340 368 256.0 368.0Q172 368 170 367Q160 363 160 352Q160 342 169 338ZM169 417Q169 417 169 417Q171 416 256.0 416.0Q341 416 343 418Q350 421 351 427Q352 430 352 431Q354 436 348 443Q346 445 342.5 446.5Q339 448 256.0 448.0Q173 448 169 446Q163 443 161 436Q158 424 169 417Z"/></symbol>
+<symbol id="i-musical-notes-outline" viewBox="0 0 512 512"><path d="M407 97Q417 96 425 105Q426 106 427 107Q431 110 431.5 127.0Q432 144 432 243Q432 268 432 282Q432 447 431 451Q425 471 409 480Q397 487 373 494Q360 498 346 494Q332 491 321 480Q304 463 304 439Q304 431 306 425Q314 402 338 393Q345 390 367.5 382.0Q390 374 392 373Q397 370 399 364Q400 361 400.0 289.5Q400 218 399.0 216.0Q398 214 396 214Q394 214 306.0 238.0Q218 262 216 263Q212 265 210.5 268.0Q209 271 208.5 383.5Q208 496 206 500Q199 524 175 533Q140 547 122.0 542.5Q104 538 92.0 522.5Q80 507 80 488Q80 476 85 465Q91 454 101 447Q108 443 142 431Q163 423 168.0 420.5Q173 418 175 414Q176 411 176 295Q176 203 176.5 188.0Q177 173 180 167Q184 158 193 153Q198 151 296.5 124.5Q395 98 398.0 97.5Q401 97 407 97ZM400 156Q400 149 400.0 143.0Q400 137 400.0 133.5Q400 130 400.0 130.0Q400 130 304 156L209 181L208 206L210 231Q214 229 301.5 206.0Q389 183 393 182L400 181ZM399 405Q396 406 370.5 415.5Q345 425 343 426Q336 431 336 442Q337 450 343 457Q349 464 358 464Q364 464 378 459Q397 452 399 444Q400 441 400.0 423.0Q400 405 399 405ZM176 473Q176 468 176.0 463.5Q176 459 175.5 456.0Q175 453 175 453Q175 453 147.5 462.5Q120 472 117 475Q111 481 112.5 491.5Q114 502 122 507Q132 515 154 507Q170 501 173 497Q173 497 175 494Z"/></symbol>
+<symbol id="i-text-outline" viewBox="0 0 512 512"><path d="M147 144Q152 143 156 144Q163 146 166 152Q167 154 227.5 315.0Q288 476 288 480Q288 490 279 494Q273 497 267 494Q260 492 257 485Q255 481 237 432L219 384H152H85L65 436Q46 488 43 491Q37 496 32.0 496.0Q27 496 22 491Q16 487 16 479Q16 476 77.0 313.5Q138 151 141.0 148.0Q144 145 147 144ZM206 351Q206 350 179 278L151 207V208Q97 346 97 351Q97 352 152 352Q174 352 190.0 351.5Q206 351 206 351ZM384 241Q390 240 400.0 240.0Q410 240 415 241Q447 245 469 267Q486 284 493 312Q495 319 495.5 400.0Q496 481 495 484Q494 490 487 494Q478 498 470 491Q464 487 464 474V466L458 471Q430 496 382 496Q361 496 346 489Q314 475 306 441Q301 422 306 405Q315 373 350 358Q375 347 448 344H464V333Q462 309 451 294Q433 272 401 272Q384 272 370 279Q362 283 354.5 290.5Q347 298 342.5 306.0Q338 314 334 317Q327 322 319 317Q309 312 310 302Q311 294 321 279Q345 247 384 241ZM464 383Q464 383 464 383V376H461Q434 375 393 380Q372 383 360 389Q336 400 336 423Q336 441 348 453Q356 460 367 463Q384 468 408 461Q454 449 462 399Q463 390 464 383Z"/></symbol>
+<symbol id="i-link-outline" viewBox="0 0 512 512"><path d="M125 208Q132 207 172.0 206.5Q212 206 215 208Q226 212 226 224Q226 231 220 237Q217 241 211.0 241.5Q205 242 171 242Q136 243 129.0 244.0Q122 245 111 250Q88 260 76.5 281.0Q65 302 67 328Q68 349 81.5 366.5Q95 384 115 392Q129 398 175 398L215 399L218 401Q231 410 224 424Q220 431 213 433Q208 435 170.0 434.5Q132 434 124 432Q106 429 91 421Q61 405 44.0 374.5Q27 344 31 310Q34 271 60.0 243.0Q86 215 125 208ZM297 208Q299 207 338.5 206.5Q378 206 385 207Q442 216 469 267Q489 305 479 347Q470 380 446.0 403.0Q422 426 388 432Q380 434 342.0 434.5Q304 435 299 433Q288 430 286.5 419.0Q285 408 294 401L297 399L337 398Q377 398 384 396Q411 390 428.5 369.0Q446 348 446 320Q446 271 401 250Q390 245 383.0 244.0Q376 243 341 242Q307 242 301.0 241.5Q295 241 292 237Q286 231 286 224Q286 212 297 208ZM158 303Q158 303 158 303Q160 302 257.5 302.0Q355 302 358 304Q367 308 368.5 317.5Q370 327 362 333Q359 336 356.0 337.0Q353 338 255 338Q255 338 157 337L153 335Q140 325 148 312Q152 304 158 303Z"/></symbol>
+<symbol id="i-mic" viewBox="0 0 512 512"><path d="M248 112Q255 112 265 113Q293 116 312.0 135.0Q331 154 335 181Q336 188 336.0 247.5Q336 307 335 314Q332 339 315.5 357.5Q299 376 274 382Q268 384 255.5 383.5Q243 383 235 381Q215 375 200 360Q185 345 178 322Q176 315 176.0 252.0Q176 189 177 182Q180 154 200.0 134.5Q220 115 248 112ZM122 258Q122 258 122 258Q136 251 143 266Q144 269 144 291Q144 331 157 355Q170 381 194.0 397.0Q218 413 247 415Q281 418 310.5 401.5Q340 385 356 355Q368 331 368 291Q368 269 369 266Q372 260 378 257Q385 255 391.0 258.0Q397 261 399 268Q400 271 400.0 294.5Q400 318 399 325Q393 359 373 387Q356 412 331.0 427.0Q306 442 280 446Q277 446 275 447Q275 447 272 447V472V496H296Q320 496 324 497Q333 499 335.5 508.0Q338 517 331 523Q328 526 324.5 527.0Q321 528 256.0 528.0Q191 528 187.5 527.0Q184 526 181 523Q174 517 176.5 508.0Q179 499 188 497Q192 496 216 496Q216 496 240 496V472V447H237Q235 446 232 446Q188 439 154.5 405.5Q121 372 113 325Q112 318 112.0 294.5Q112 271 113 268Q115 261 122 258Z"/></symbol>
+<symbol id="i-mic-outline" viewBox="0 0 512 512"><path d="M247 113Q286 109 312 134Q331 153 335 180Q336 189 336.0 247.5Q336 306 335 315Q331 339 315.5 356.5Q300 374 277 381Q269 383 256 383Q238 383 222 376Q210 370 200 360Q184 345 178 321Q176 314 176.0 251.5Q176 189 177 182Q180 154 200.0 134.5Q220 115 247 113ZM268 146Q249 141 234 150Q220 156 214 169Q210 177 209.0 186.5Q208 196 208 247Q208 309 210 315Q212 326 221.5 336.0Q231 346 242 350Q255 354 268 350Q281 347 290.5 337.0Q300 327 302 315Q304 309 304.0 247.5Q304 186 302 180Q300 168 290.0 158.0Q280 148 268 146ZM122 258Q122 258 122 258Q136 251 143 266Q144 269 144 291Q144 331 157 355Q170 381 194.0 397.0Q218 413 247 415Q281 418 310.5 401.5Q340 385 356 355Q368 331 368 291Q368 269 369 266Q372 260 378 257Q385 255 391.0 258.0Q397 261 399 268Q400 271 400.0 294.5Q400 318 399 325Q393 359 373 387Q356 412 331.0 427.0Q306 442 280 446Q277 446 275 447Q275 447 272 447V472V496H296Q320 496 324 497Q333 499 335.5 508.0Q338 517 331 523Q328 526 324.5 527.0Q321 528 256.0 528.0Q191 528 187.5 527.0Q184 526 181 523Q174 517 176.5 508.0Q179 499 188 497Q192 496 216 496Q216 496 240 496V472V447H237Q235 446 232 446Q188 439 154.5 405.5Q121 372 113 325Q112 318 112.0 294.5Q112 271 113 268Q115 261 122 258Z"/></symbol>
+<symbol id="i-newspaper" viewBox="0 0 512 512"><path d="M61 98Q64 97 209 97H355L361 100Q374 106 379 117Q383 125 383.5 144.0Q384 163 384 307Q384 484 385 490Q387 507 398.5 520.5Q410 534 426 540Q432 542 431.5 543.0Q431 544 256 544Q108 544 90.5 543.5Q73 543 62 537Q46 530 39 514Q33 503 32.5 485.0Q32 467 32 313Q32 131 34 125Q39 105 61 98ZM183 178Q180 176 145.5 176.0Q111 176 109 177Q102 178 98 184Q96 188 96 224V261L99 265Q102 270 107.5 271.0Q113 272 143 272Q181 272 186 268Q190 265 191.0 259.0Q192 253 192 224Q192 189 191 186Q188 181 183 178ZM307 177Q304 176 272.0 176.0Q240 176 237 177Q226 179 224.5 190.0Q223 201 233 206L238 208H272Q307 208 310 207Q321 202 320.0 190.5Q319 179 307 177ZM446 177Q469 180 478 204L480 209V344Q480 479 480 485Q477 502 461 509Q456 511 448.0 511.0Q440 511 435 509Q420 502 417 485Q416 481 415.5 329.0Q415 177 416.0 176.5Q417 176 429.0 176.0Q441 176 446 177ZM307 241Q304 240 272.0 240.0Q240 240 237 241Q226 243 224.5 254.0Q223 265 233 270L238 272H272Q307 272 310 271Q321 266 320.0 254.5Q319 243 307 241ZM307 305Q304 304 208.0 304.0Q112 304 109 305Q98 307 96.5 318.0Q95 329 105 334L110 336H208Q307 336 310 335Q321 330 320.0 318.5Q319 307 307 305ZM307 369Q304 368 208.0 368.0Q112 368 109 369Q98 371 96.5 382.0Q95 393 105 398L110 400H208Q307 400 310 399Q321 394 320.0 382.5Q319 371 307 369ZM307 433Q307 433 307 433Q304 432 208.0 432.0Q112 432 109 433Q98 435 96.5 446.0Q95 457 105 462Q105 462 110 464H208Q307 464 310 463Q321 458 320.0 446.5Q319 435 307 433Z"/></symbol>
+<symbol id="i-newspaper-outline" viewBox="0 0 512 512"><path d="M59 98 64 96 209 97H355L360 100Q373 106 379 117Q384 126 384 153V176H412Q441 176 446 177Q459 179 468.5 188.5Q478 198 480 210Q480 216 480.0 347.5Q480 479 480 487Q477 509 462 525Q445 541 422 544Q413 545 246.0 544.5Q79 544 74 542Q43 533 34 502Q32 497 31.5 317.5Q31 138 32 131Q36 106 59 98ZM349 130 347 128H209Q96 128 81.5 128.5Q67 129 65 133Q64 135 64 315V495L66 498Q70 505 77 509L81 512H221H360L358 507Q356 502 354 496L352 489V311V133ZM109 177Q111 176 146 176Q174 176 179.0 176.5Q184 177 187.5 181.0Q191 185 191.5 190.5Q192 196 192 224Q192 253 191.0 259.0Q190 265 186 268Q181 272 143 272Q108 272 104.5 270.0Q101 268 99 264L96 260V224V188L98 184Q102 178 109 177ZM236 176Q239 176 273 176Q303 176 308.0 177.0Q313 178 317 183Q320 186 320.0 192.0Q320 198 317.0 201.0Q314 204 311 206L307 208H271H235L232 206Q219 198 226 184Q229 178 236 176ZM445 210 443 208H413H384V348V488L387 493Q392 504 403 509Q408 512 416.0 512.0Q424 512 429 509Q440 504 445 493L448 488V350V212ZM236 240Q239 240 273 240Q303 240 308.0 241.0Q313 242 317 247Q320 250 320.0 256.0Q320 262 317.0 265.0Q314 268 311 270L307 272H271H235L232 270Q219 262 226 248Q229 242 236 240ZM108 304Q111 304 209.5 304.0Q308 304 311.0 306.0Q314 308 317.0 311.0Q320 314 320.0 320.0Q320 326 317.0 329.0Q314 332 311 334L307 336H207H107L104 334Q91 326 98 312Q101 306 108 304ZM108 368Q111 368 209.5 368.0Q308 368 311.0 370.0Q314 372 317.0 375.0Q320 378 320.0 384.0Q320 390 317.0 393.0Q314 396 311 398L307 400H207H107L104 398Q91 390 98 376Q101 370 108 368ZM108 432Q108 432 108 432Q111 432 209.5 432.0Q308 432 311.0 434.0Q314 436 317.0 439.0Q320 442 320.0 448.0Q320 454 317.0 457.0Q314 460 311 462Q311 462 307 464H207H107L104 462Q91 454 98 440Q101 434 108 432Z"/></symbol>
+<symbol id="i-create" viewBox="0 0 512 512"><path d="M446 112Q450 111 457 115Q467 121 463 133Q462 137 454 145Q445 154 441.5 154.0Q438 154 430 146Q421 137 423 132Q424 129 432.0 121.5Q440 114 443 113Q445 112 446 112ZM309 244 402 152H406Q410 152 416 158Q426 168 424 173Q423 176 331 268L239 359L226 363Q213 368 211 368Q207 367 212 350L217 336ZM97 177Q97 177 97 177Q102 176 208 176Q214 176 227 176Q296 176 307.5 176.5Q319 177 320 180Q320 181 320 181Q321 184 320.5 186.0Q320 188 255.5 252.5Q191 317 189 321Q180 341 177 359Q174 376 186.0 388.5Q198 401 215 400Q219 399 235.5 393.5Q252 388 256 386Q260 384 324.0 320.0Q388 256 390.5 255.5Q393 255 395 256Q399 258 399.5 269.5Q400 281 400 372Q400 372 400 482L397 489Q388 516 361 525Q361 525 354 528H224H94L87 525Q60 516 51 489Q51 489 48 482V355Q48 250 48.5 234.0Q49 218 53 209Q66 181 97 177Z"/></symbol>
+<symbol id="i-reader" viewBox="0 0 512 512"><path d="M130 98Q135 97 258 97H381L388 99Q402 104 413.0 115.0Q424 126 429 140L431 147V320V493L429 500Q424 514 413 525Q397 541 374 544Q366 544 256.0 544.0Q146 544 138 544Q115 541 99 525Q88 514 83 500L81 493V320V147L83 140Q95 105 130 98ZM344 178 340 176H258Q175 176 173 177Q165 179 161.5 186.5Q158 194 163 201Q165 204 168.5 206.0Q172 208 256.0 208.0Q340 208 343 206Q352 202 352 192Q352 183 344 178ZM256 256Q189 256 179.0 256.5Q169 257 165.5 260.0Q162 263 161.0 269.0Q160 275 162 279Q165 286 171 287Q174 288 256.0 288.0Q338 288 341 287Q347 285 350 278Q355 268 347 260Q345 259 342.0 257.5Q339 256 256 256ZM262 337Q262 337 262 337Q259 336 215.5 336.0Q172 336 169 338Q160 342 160 352Q160 359 165 363Q168 367 174.0 367.5Q180 368 216 368Q259 368 262 367Q272 363 272.0 352.0Q272 341 262 337Z"/></symbol>
+<symbol id="i-link" viewBox="0 0 512 512"><path d="M124 202Q130 201 168 201H205L210 203Q224 209 224 224Q224 239 209 246Q204 248 167.0 248.5Q130 249 124 251Q105 256 91.5 271.0Q78 286 74 304Q71 320 74 336Q81 369 112 385Q128 393 177 393Q207 393 210 394Q218 398 222 406Q224 409 224.0 416.0Q224 423 222 426Q218 434 210 438Q206 440 169 440Q125 440 109 435Q77 425 54 399Q19 361 25 310Q29 262 65 230Q90 208 124 202ZM302 203 307 201H343Q386 201 402 205Q428 213 447 230Q483 262 487 310Q491 345 474 375Q446 427 388 438Q380 440 343.0 440.0Q306 440 302 438Q294 434 290 426Q288 423 288.0 416.0Q288 409 290 406Q294 398 302 394Q305 393 335 393Q378 393 389 389Q420 380 433 350Q439 337 439 320Q439 311 438 304Q434 286 420.5 271.0Q407 256 388 251Q382 249 345.0 248.5Q308 248 303 246Q288 239 288 224Q288 209 302 203ZM163 297Q163 297 163 297Q165 296 257.0 296.0Q349 296 353 298Q369 303 369.0 320.0Q369 337 353 342Q349 344 257 344Q180 344 169.5 343.5Q159 343 153 338Q145 331 145 320Q145 314 147 310Q153 300 163 297Z"/></symbol>
+<symbol id="i-musical-notes" viewBox="0 0 512 512"><path d="M300 124Q300 124 300 124Q380 102 394.0 99.0Q408 96 415 98Q419 99 424 104Q425 105 426 106Q430 109 431.0 125.5Q432 142 432 239Q432 266 432 282Q432 418 431.5 435.5Q431 453 427 462Q421 474 409 481Q395 488 372 495Q359 498 346 494Q324 489 312 469Q303 453 304.5 435.5Q306 418 318 405Q324 400 328.5 397.0Q333 394 361.5 384.0Q390 374 392 373Q397 370 399 364Q400 361 400.0 289.0Q400 217 399.0 215.5Q398 214 396 214Q395 214 313.0 236.0Q231 258 222 260Q213 263 210 269Q208 272 208 382Q208 473 207.5 486.5Q207 500 203 509Q196 523 184 529Q162 541 142 543Q118 547 99.0 530.0Q80 513 80 489Q80 475 86 464Q93 450 106 444Q111 441 139 432Q171 421 174 415Q176 412 176 295Q176 198 176.5 184.5Q177 171 182 164Q188 155 196 152Q199 151 300 124Z"/></symbol>
+<symbol id="i-document-text" viewBox="0 0 512 512"><path d="M130 98Q136 96 187.0 96.0Q238 96 239.0 97.5Q240 99 240.0 174.0Q240 249 242 253Q250 279 276 286Q280 288 355.0 288.0Q430 288 431.0 289.5Q432 291 432 392L431 493L429 500Q424 514 413 525Q397 541 374 544Q366 544 256.0 544.0Q146 544 138 544Q115 541 99 525Q88 514 83 500L81 493V320V147L83 140Q95 105 130 98ZM351 256H283L279 253Q276 251 274.0 247.5Q272 244 272.0 176.0Q272 108 273.5 108.0Q275 108 347.5 180.5Q420 253 419.5 254.5Q419 256 351 256ZM169 338Q160 342 160 352Q160 359 165 363Q168 367 178.0 367.5Q188 368 256 368Q340 368 343.0 366.5Q346 365 348.5 361.5Q351 358 351.0 352.0Q351 346 348.5 343.0Q346 340 343.0 338.0Q340 336 256.0 336.0Q172 336 169 338ZM342 417Q342 417 342 417Q339 416 255.0 416.0Q171 416 169 417Q164 420 162 425Q160 429 161.0 435.0Q162 441 165.5 444.0Q169 447 179.5 447.5Q190 448 256.0 448.0Q322 448 332.5 447.5Q343 447 347 444Q355 436 350 426Q348 420 342 417Z"/></symbol>
+<symbol id="i-play" viewBox="0 0 512 512"><path d="M128 137Q128 137 128 137Q139 135 148 140Q152 142 276.0 216.0Q400 290 405 294Q416 304 416.0 319.5Q416 335 405 345Q401 350 275.5 425.0Q150 500 147 501Q126 510 108 494Q101 486 98 476Q96 471 96.0 320.0Q96 169 98 164Q101 154 108 146Q117 138 128 137Z"/></symbol>
+<symbol id="i-globe-outline" viewBox="0 0 512 512"><path d="M248 96Q269 94 300 100Q355 111 399.0 147.5Q443 184 464 236Q491 305 472.5 376.5Q454 448 397 494Q329 548 244.0 543.5Q159 539 98 478Q38 418 32 333Q29 271 58 216Q79 175 115 146Q150 117 193 105Q215 99 248 96ZM239 208Q240 208 240 170L239 132L235 134Q216 143 201 167Q183 193 185 197Q186 200 214 205Q238 209 239 208ZM287 140Q281 136 277 134L272 131V170Q272 208 273 208Q280 208 300 204Q326 199 327 197Q329 193 311 167Q300 149 287 140ZM171 154Q172 152 173.0 150.0Q174 148 174.5 147.0Q175 146 175 146Q175 146 166 151Q151 159 138 168L133 173L137 175Q153 185 154 184Q154 184 159.5 173.0Q165 162 171 154ZM346 151Q337 146 337 146Q337 146 337.5 147.0Q338 148 339.0 150.0Q340 152 341 154Q347 162 352.5 173.0Q358 184 358 184Q359 185 375 175L379 173L374 168Q361 158 346 151ZM116 200Q111 197 110.5 196.5Q110 196 105 202Q79 234 70 274Q65 294 65 302Q65 304 96 304H128L129 290Q131 257 140 225Q143 214 142 214Q138 214 116 200ZM417 215Q411 206 406 201L402 196L396 199Q374 214 370 214Q369 214 372 225Q381 257 383 290L384 304H416Q447 304 447 302Q447 294 442 274Q435 242 417 215ZM180 230Q175 228 174 227Q173 227 172.5 228.5Q172 230 170 235Q163 263 161 290Q160 297 160 300L159 304H200H240V272V240L232 239Q206 238 180 230ZM342 235Q339 227 338.5 227.0Q338 227 334 229Q309 237 280 239L272 240V272V304H312H353L352 300Q352 297 351 290Q349 263 342 235ZM129 350 128 336H96Q65 336 65 338Q65 346 70 366Q80 407 106 439L110 444L118 439Q125 434 133.5 430.0Q142 426 142.5 425.5Q143 425 140 415Q131 383 129 350ZM240 368V336H200H159L160 340Q160 343 161 350Q163 377 170 405Q172 410 172.5 411.5Q173 413 174 413Q183 409 205.0 404.5Q227 400 236 400H240ZM352 340 353 336H312H272V368V400H276Q285 400 307.0 404.5Q329 409 338 413Q339 413 339.5 411.5Q340 410 342 405Q349 377 351 350Q352 343 352 340ZM447 338Q447 336 416 336H384L383 350Q381 382 372 414Q369 425 369.5 425.5Q370 426 378.5 430.0Q387 434 394 439L402 444L406 439Q432 407 442 366Q447 346 447 338ZM240 470Q240 459 240.0 451.5Q240 444 239.5 439.5Q239 435 239.0 433.5Q239 432 239 432Q223 433 204.0 437.0Q185 441 185 443Q183 447 201 473Q217 497 235 506L240 509ZM283 433Q277 433 275 432H272V470V509L277 506Q295 497 311 473Q329 447 327 443Q327 442 310.0 438.0Q293 434 283 433ZM154 456Q153 456 143.5 461.5Q134 467 134 468Q134 471 156 484Q173 494 175 494Q175 494 174.5 493.0Q174 492 173.0 490.0Q172 488 171 486Q165 478 159.5 467.0Q154 456 154 456ZM366 460Q366 460 366 460Q359 456 358.5 456.0Q358 456 352.5 466.5Q347 477 342 485Q340 488 339.0 490.0Q338 492 337.5 493.0Q337 494 337 494Q337 494 346 489Q365 480 375 470Q375 470 378 468L376 466Q374 464 366 460Z"/></symbol>
+<symbol id="i-chatbubble-ellipses" viewBox="0 0 512 512"><path d="M229 98Q238 96 259.5 96.5Q281 97 290 98Q369 111 422.0 168.0Q475 225 480 303Q484 376 445 436Q389 520 291 534Q258 539 224 533Q203 529 179 521Q165 516 161.5 516.0Q158 516 121.0 529.5Q84 543 80 544Q73 545 65.5 541.5Q58 538 54 530Q52 525 52.0 518.5Q52 512 61.5 478.0Q71 444 71.0 441.5Q71 439 66 431Q45 399 37 360Q26 313 38 263Q49 219 77.5 182.5Q106 146 148 123Q184 103 229 98ZM174 292Q169 289 161.0 288.5Q153 288 148 290Q135 296 130 309Q123 330 139.5 344.0Q156 358 175 348Q192 339 191.5 319.5Q191 300 174 292ZM270 291Q258 285 245 290Q230 295 226 310Q222 323 227 334Q235 349 251 352Q261 353 270.5 348.0Q280 343 285 334Q287 329 287.0 320.0Q287 311 285 307Q280 296 270 291ZM366 292Q366 292 366 292Q361 289 353.0 288.5Q345 288 340 290Q327 296 322 309Q315 330 331.5 344.0Q348 358 367 348Q384 339 383.5 319.5Q383 300 366 292Z"/></symbol>
+<symbol id="i-reader-outline" viewBox="0 0 512 512"><path d="M256 97Q358 96 372.0 97.0Q386 98 397 103Q405 107 413.0 115.0Q421 123 424.5 130.5Q428 138 430.0 144.5Q432 151 432.0 320.0Q432 489 430.0 495.5Q428 502 424.5 509.5Q421 517 413.0 525.0Q405 533 397 537Q386 543 372.0 543.5Q358 544 256.0 544.0Q154 544 140.0 543.5Q126 543 115 537Q107 533 99.0 525.0Q91 517 87.5 509.5Q84 502 82.0 495.5Q80 489 80.0 320.0Q80 151 82.0 144.5Q84 138 87.5 130.5Q91 123 99.0 115.0Q107 107 115.0 103.0Q123 99 128.5 98.0Q134 97 256 97ZM376 129Q370 128 255.5 128.0Q141 128 136 129Q116 134 113 155Q112 161 112.0 320.0Q112 479 113 485Q115 502 131 509L136 512H256H376L382 509Q397 501 399 485Q400 479 400.0 320.0Q400 161 399 155Q396 134 376 129ZM172 176Q175 176 257 176H340L344 178Q352 183 352.0 192.0Q352 201 344 206L341 208H256H171L168 206Q155 198 162 184Q165 178 172 176ZM169 258Q173 256 256.0 256.0Q339 256 343 258Q349 261 351 268Q353 274 350 280Q347 286 341 287Q338 288 256.0 288.0Q174 288 171 287Q165 286 162 280Q159 274 161 268Q163 261 169 258ZM169 338Q169 338 169 338Q172 336 215.5 336.0Q259 336 262 337Q272 341 272.0 352.0Q272 363 262 367Q259 368 215.5 368.0Q172 368 170 367Q160 363 160 352Q160 342 169 338Z"/></symbol>
+<symbol id="i-headset" viewBox="0 0 512 512"><path d="M230 98Q230 98 230 98Q255 95 281 98Q357 107 413 164Q430 181 443 201Q480 255 480 319Q480 339 473 366Q459 423 440 463Q418 508 378 531Q346 551 316 541Q297 534 286 523Q272 509 279 490Q281 485 325.5 407.0Q370 329 372 326Q379 319 389.5 317.0Q400 315 409 319Q426 328 436 336Q441 342 443 341Q446 340 447 329Q449 309 444 284Q433 229 390 186Q350 146 297 133Q278 128 256.0 128.0Q234 128 215 133Q162 146 121 187Q70 238 65 307Q62 335 67 340Q69 343 76 336Q90 323 106 318Q114 315 124 317Q132 319 139 326Q143 330 186.5 406.5Q230 483 232 487Q239 502 232 516Q227 524 212 533Q185 548 157 541Q134 536 110.5 514.0Q87 492 72 463Q63 444 50.5 406.0Q38 368 35 347Q28 312 37.0 273.0Q46 234 69 201Q82 181 99 164Q155 107 230 98Z"/></symbol>
+</svg>
+<div class="page-head">
+  <h1>Vignette sans image — pistes</h1>
+  <p>Le repli s'affiche quand un média n'a pas d'image, ou tant qu'elle n'est pas arrivée, ou si elle ne charge pas. Sur la base dev (345 médias) : <b>tous les audios</b> (18/18 — notes vocales, fichiers, vocaux WhatsApp), <b>tous les textes partagés</b> (4/4), <b>37 % des articles</b> (39/106 — lemonde.fr, reddit, LinkedIn, x.com, vimeo…), 7/28 podcasts, 8/120 vidéos, 2/61 documents.</p>
+  <p>Même liste, même jeu de six lignes dans chaque colonne ; la ligne VIDÉO a une vraie image, pour juger le repli à côté.</p>
+</div>
+<div class="grid">
+<section class="col">
+    <header>
+      <span class="tag tag-now">Aujourd'hui</span>
+      <h2>Glyphe gris sur fond gris</h2>
+      <p>Toutes les lignes sans image se ressemblent, et le glyphe gris-bleu sur gris chaud se lit mal.</p><p>Une note vocale porte des notes de musique ; un texte, le « Aa » d'un outil de mise en forme.</p>
+      
+    </header>
+    <div class="phone"><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#f7f3f0"><svg class="ic" width="28" height="28" style="color:#8d99ae;" aria-hidden="true"><use href="#i-musical-notes-outline"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 2 h</span></div>
+        <div class="title">Idées pour le week-end à Saint-Malo</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#f7f3f0"><svg class="ic" width="28" height="28" style="color:#8d99ae;" aria-hidden="true"><use href="#i-document-text-outline"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 5 h</span></div>
+        <div class="title">La BCE maintient ses taux directeurs pour le troisième mois</div>
+        <div class="sub">lemonde.fr</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:linear-gradient(135deg,#1d2b53 0%,#3b5ba5 45%,#f4b860 100%)"></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ffdad6">VIDÉO</span><span class="age">hier</span></div>
+        <div class="title">Comment fonctionne un transformeur ?</div>
+        <div class="sub">3Blue1Brown</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#f7f3f0"><svg class="ic" width="28" height="28" style="color:#8d99ae;" aria-hidden="true"><use href="#i-text-outline"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ebe7e5">TEXTE</span><span class="age">hier</span></div>
+        <div class="title">Liste de lectures pour 2027</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#f7f3f0"><svg class="ic" width="28" height="28" style="color:#8d99ae;" aria-hidden="true"><use href="#i-document-text-outline"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 3 j</span></div>
+        <div class="title">What's the best way to learn Rust in 2026?</div>
+        <div class="sub">reddit.com</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#f7f3f0"><svg class="ic" width="28" height="28" style="color:#8d99ae;" aria-hidden="true"><use href="#i-musical-notes-outline"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 4 j</span></div>
+        <div class="title">Message vocal — 22 nov.</div>
+        
+      </div>
+    </div>
+  </div></div>
+  </section>
+<section class="col">
+    <header>
+      <span class="tag tag-simple">Simple · A</span>
+      <h2>La couleur du type</h2>
+      <p>Le fond prend la teinte du badge du type, le glyphe plein prend l'encre foncée de la même famille (déjà dans le thème : c'est la teinte du mode sombre).</p><p>Glyphes corrigés : micro pour l'audio, journal pour l'article, page pour le texte.</p>
+      <p class="cost">App + web uniquement : la table des glyphes et les endroits qui dessinent le repli. Aucun backend.</p>
+    </header>
+    <div class="phone"><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2"><svg class="ic" width="30" height="30" style="color:#275029;" aria-hidden="true"><use href="#i-mic"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 2 h</span></div>
+        <div class="title">Idées pour le week-end à Saint-Malo</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#c1ebec"><svg class="ic" width="30" height="30" style="color:#0b4f51;" aria-hidden="true"><use href="#i-newspaper"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 5 h</span></div>
+        <div class="title">La BCE maintient ses taux directeurs pour le troisième mois</div>
+        <div class="sub">lemonde.fr</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:linear-gradient(135deg,#1d2b53 0%,#3b5ba5 45%,#f4b860 100%)"></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ffdad6">VIDÉO</span><span class="age">hier</span></div>
+        <div class="title">Comment fonctionne un transformeur ?</div>
+        <div class="sub">3Blue1Brown</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#ebe7e5"><svg class="ic" width="30" height="30" style="color:#5c6880;" aria-hidden="true"><use href="#i-reader"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ebe7e5">TEXTE</span><span class="age">hier</span></div>
+        <div class="title">Liste de lectures pour 2027</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#c1ebec"><svg class="ic" width="30" height="30" style="color:#0b4f51;" aria-hidden="true"><use href="#i-newspaper"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 3 j</span></div>
+        <div class="title">What's the best way to learn Rust in 2026?</div>
+        <div class="sub">reddit.com</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2"><svg class="ic" width="30" height="30" style="color:#275029;" aria-hidden="true"><use href="#i-mic"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 4 j</span></div>
+        <div class="title">Message vocal — 22 nov.</div>
+        
+      </div>
+    </div>
+  </div></div>
+  </section>
+<section class="col">
+    <header>
+      <span class="tag tag-simple">Simple · B</span>
+      <h2>A + l'icône du site</h2>
+      <p>Pour un article ou un lien, l'icône que le site déclare (apple-touch-icon) remplace le glyphe : Le Monde, Reddit, LinkedIn se reconnaissent d'un coup d'œil.</p><p>Les autres types restent comme en A.</p>
+      <p class="cost">A + l'icône récupérée à l'import, stockée comme une image de couverture.</p>
+    </header>
+    <div class="phone"><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2"><svg class="ic" width="30" height="30" style="color:#275029;" aria-hidden="true"><use href="#i-mic"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 2 h</span></div>
+        <div class="title">Idées pour le week-end à Saint-Malo</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#c1ebec"><span class="siteicon" style="background:#111;color:#fff;font-family:'Times New Roman',serif;font-weight:700;font-size:22px">M</span></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 5 h</span></div>
+        <div class="title">La BCE maintient ses taux directeurs pour le troisième mois</div>
+        <div class="sub">lemonde.fr</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:linear-gradient(135deg,#1d2b53 0%,#3b5ba5 45%,#f4b860 100%)"></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ffdad6">VIDÉO</span><span class="age">hier</span></div>
+        <div class="title">Comment fonctionne un transformeur ?</div>
+        <div class="sub">3Blue1Brown</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#ebe7e5"><svg class="ic" width="30" height="30" style="color:#5c6880;" aria-hidden="true"><use href="#i-reader"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ebe7e5">TEXTE</span><span class="age">hier</span></div>
+        <div class="title">Liste de lectures pour 2027</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#c1ebec"><span class="siteicon round" style="background:#ff4500;color:#fff;font-weight:800;font-size:19px">r</span></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 3 j</span></div>
+        <div class="title">What's the best way to learn Rust in 2026?</div>
+        <div class="sub">reddit.com</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2"><svg class="ic" width="30" height="30" style="color:#275029;" aria-hidden="true"><use href="#i-mic"/></svg></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 4 j</span></div>
+        <div class="title">Message vocal — 22 nov.</div>
+        
+      </div>
+    </div>
+  </div></div>
+  </section>
+<section class="col">
+    <header>
+      <span class="tag tag-bold">Disruptif · C</span>
+      <h2>Lettrine enluminée</h2>
+      <p>L'initiale du titre en très grand, en serif, posée sur le bord du cadre, sur la teinte du type ; le glyphe passe en petit dans le coin.</p><p>Chaque ligne devient différente, et c'est le « Illuminated Archive » du design system pris au mot.</p>
+      <p class="cost">App + web seulement. Limite : les titres génériques (« Message vocal — … ») partagent leur lettre.</p>
+    </header>
+    <div class="phone"><div class="card">
+    <div class="content">
+      <div class="cover initial" style="background:#d4e9d2">
+    <span class="lettrine" style="color:#275029">I</span>
+    <svg class="ic" width="15" height="15" style="color:#275029;position:absolute;top:8px;right:8px;opacity:.85" aria-hidden="true"><use href="#i-mic"/></svg>
+  </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 2 h</span></div>
+        <div class="title">Idées pour le week-end à Saint-Malo</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover initial" style="background:#c1ebec">
+    <span class="lettrine" style="color:#0b4f51">L</span>
+    <svg class="ic" width="15" height="15" style="color:#0b4f51;position:absolute;top:8px;right:8px;opacity:.85" aria-hidden="true"><use href="#i-newspaper"/></svg>
+  </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 5 h</span></div>
+        <div class="title">La BCE maintient ses taux directeurs pour le troisième mois</div>
+        <div class="sub">lemonde.fr</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:linear-gradient(135deg,#1d2b53 0%,#3b5ba5 45%,#f4b860 100%)"></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ffdad6">VIDÉO</span><span class="age">hier</span></div>
+        <div class="title">Comment fonctionne un transformeur ?</div>
+        <div class="sub">3Blue1Brown</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover initial" style="background:#ebe7e5">
+    <span class="lettrine" style="color:#5c6880">L</span>
+    <svg class="ic" width="15" height="15" style="color:#5c6880;position:absolute;top:8px;right:8px;opacity:.85" aria-hidden="true"><use href="#i-reader"/></svg>
+  </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ebe7e5">TEXTE</span><span class="age">hier</span></div>
+        <div class="title">Liste de lectures pour 2027</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover initial" style="background:#c1ebec">
+    <span class="lettrine" style="color:#0b4f51">W</span>
+    <svg class="ic" width="15" height="15" style="color:#0b4f51;position:absolute;top:8px;right:8px;opacity:.85" aria-hidden="true"><use href="#i-newspaper"/></svg>
+  </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 3 j</span></div>
+        <div class="title">What's the best way to learn Rust in 2026?</div>
+        <div class="sub">reddit.com</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover initial" style="background:#d4e9d2">
+    <span class="lettrine" style="color:#275029">M</span>
+    <svg class="ic" width="15" height="15" style="color:#275029;position:absolute;top:8px;right:8px;opacity:.85" aria-hidden="true"><use href="#i-mic"/></svg>
+  </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 4 j</span></div>
+        <div class="title">Message vocal — 22 nov.</div>
+        
+      </div>
+    </div>
+  </div></div>
+  </section>
+<section class="col">
+    <header>
+      <span class="tag tag-bold">Disruptif · D</span>
+      <h2>Le contenu comme image</h2>
+      <p>La vignette montre la matière du média : la forme d'onde réelle et la durée d'un audio, les premiers mots d'une note, le haut de la page d'un article.</p><p>Plus rien n'est « sans image ».</p>
+      <p class="cost">Backend : pics audio mesurés à la transcription, capture de la page par le rendu Chromium déjà en place, premiers mots de la note dans la liste.</p>
+    </header>
+    <div class="phone"><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2">
+      <div class="wave"><i style="height:10px;background:#275029"></i><i style="height:6px;background:#275029"></i><i style="height:8px;background:#275029"></i><i style="height:12px;background:#275029"></i><i style="height:14px;background:#275029"></i><i style="height:7px;background:#275029"></i><i style="height:23px;background:#275029"></i><i style="height:18px;background:#275029"></i><i style="height:15px;background:#275029"></i><i style="height:13px;background:#275029"></i><i style="height:24px;background:#275029"></i><i style="height:22px;background:#275029"></i><i style="height:9px;background:#275029"></i><i style="height:19px;background:#275029"></i><i style="height:13px;background:#275029"></i><i style="height:22px;background:#275029"></i><i style="height:11px;background:#275029"></i><i style="height:19px;background:#275029"></i><i style="height:16px;background:#275029"></i><i style="height:10px;background:#275029"></i><i style="height:7px;background:#275029"></i><i style="height:21px;background:#275029"></i><i style="height:20px;background:#275029"></i><i style="height:6px;background:#275029"></i><i style="height:10px;background:#275029"></i><i style="height:14px;background:#275029"></i></div>
+      <span class="dur" style="color:#275029">2:47</span>
+    </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 2 h</span></div>
+        <div class="title">Idées pour le week-end à Saint-Malo</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover page">
+      <div class="pg-mast">Le Monde</div>
+      <div class="pg-h">La BCE maintient ses taux directeurs pour le troisième mois</div>
+      <div class="pg-l" style="width:92%"></div><div class="pg-l" style="width:84%"></div><div class="pg-l" style="width:88%"></div>
+    </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 5 h</span></div>
+        <div class="title">La BCE maintient ses taux directeurs pour le troisième mois</div>
+        <div class="sub">lemonde.fr</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:linear-gradient(135deg,#1d2b53 0%,#3b5ba5 45%,#f4b860 100%)"></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ffdad6">VIDÉO</span><span class="age">hier</span></div>
+        <div class="title">Comment fonctionne un transformeur ?</div>
+        <div class="sub">3Blue1Brown</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover paper"><p>Le Mythe de Sisyphe — Camus. Sapiens — Harari. La Horde du Contrevent — Damasio. Relire Montaigne, livre III.</p></div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#ebe7e5">TEXTE</span><span class="age">hier</span></div>
+        <div class="title">Liste de lectures pour 2027</div>
+        
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover page">
+      <div class="pg-bar"><span class="pg-dot"></span><span class="pg-sub">r/rust</span></div>
+      <div class="pg-h">What's the best way to learn Rust in 2026?</div>
+      <div class="pg-l" style="width:90%"></div><div class="pg-l" style="width:70%"></div>
+    </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#c1ebec">ARTICLE</span><span class="age">il y a 3 j</span></div>
+        <div class="title">What's the best way to learn Rust in 2026?</div>
+        <div class="sub">reddit.com</div>
+      </div>
+    </div>
+  </div><div class="card">
+    <div class="content">
+      <div class="cover" style="background:#d4e9d2">
+      <div class="wave"><i style="height:6px;background:#275029"></i><i style="height:16px;background:#275029"></i><i style="height:10px;background:#275029"></i><i style="height:15px;background:#275029"></i><i style="height:10px;background:#275029"></i><i style="height:23px;background:#275029"></i><i style="height:14px;background:#275029"></i><i style="height:14px;background:#275029"></i><i style="height:17px;background:#275029"></i><i style="height:27px;background:#275029"></i><i style="height:23px;background:#275029"></i><i style="height:16px;background:#275029"></i><i style="height:22px;background:#275029"></i><i style="height:23px;background:#275029"></i><i style="height:8px;background:#275029"></i><i style="height:27px;background:#275029"></i><i style="height:23px;background:#275029"></i><i style="height:25px;background:#275029"></i><i style="height:10px;background:#275029"></i><i style="height:11px;background:#275029"></i><i style="height:12px;background:#275029"></i><i style="height:19px;background:#275029"></i><i style="height:15px;background:#275029"></i><i style="height:16px;background:#275029"></i><i style="height:8px;background:#275029"></i><i style="height:7px;background:#275029"></i></div>
+      <span class="dur" style="color:#275029">0:38</span>
+    </div>
+      <div class="text">
+        <div class="meta"><span class="badge" style="background:#d4e9d2">AUDIO</span><span class="age">il y a 4 j</span></div>
+        <div class="title">Message vocal — 22 nov.</div>
+        
+      </div>
+    </div>
+  </div></div>
+  </section>
+</div>
+</body>
+</html>
