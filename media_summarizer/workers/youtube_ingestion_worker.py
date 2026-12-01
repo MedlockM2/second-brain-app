@@ -191,6 +191,10 @@ class ApifyTranscriptFailure(str, Enum):
     GEO_RESTRICTED = "apify_geo_restricted"
     AGE_RESTRICTED = "apify_age_restricted"
     VIDEO_UNAVAILABLE = "apify_video_unavailable"
+    # The video is readable but the actor could not obtain its captions
+    # (`transcripts_disabled` and kin). Distinct from VIDEO_UNAVAILABLE: the
+    # media exists, only its transcript is missing.
+    TRANSCRIPTS_DISABLED = "apify_transcripts_disabled"
 
 
 class YouTubeIngestionError(IngestionFailure):
@@ -360,13 +364,15 @@ def _classify_actor_error(item: Dict[str, Any]) -> YouTubeIngestionError:
 
     The actors report a free-form ``error_category`` rather than a closed
     vocabulary, so each family is matched on a substring of the lowercased
-    value. The mapping is:
+    value. Families are tested in table order, first match wins:
 
     ===========================  ==============================  ===========================
     ``error_category`` contains  ``ApifyTranscriptFailure``      ``MediaFailureCode``
     ===========================  ==============================  ===========================
     ``geo``, ``region``,         ``GEO_RESTRICTED``              ``GEO_RESTRICTED``
     ``country``
+    ``transcript``,              ``TRANSCRIPTS_DISABLED``        ``NO_TRANSCRIPT_AVAILABLE``
+    ``caption``, ``subtitle``
     ``age``, ``sign_in``,        ``AGE_RESTRICTED``              ``AGE_RESTRICTED``
     ``login``
     ``unavailable``,             ``VIDEO_UNAVAILABLE``           ``MEDIA_UNAVAILABLE``
@@ -375,6 +381,15 @@ def _classify_actor_error(item: Dict[str, Any]) -> YouTubeIngestionError:
     anything else                ``ACTOR_ERROR``                 ``MEDIA_UNAVAILABLE``
     ===========================  ==============================  ===========================
 
+    Why the transcript family sits second: its categories describe the captions,
+    not the video, and they collide with the broader tokens below it. ``age``
+    is a substring of ``language`` (``no_transcript_in_language``) and
+    ``unavailable`` catches ``transcripts_unavailable``. Tested after them, a
+    public video with captions turned off would tell the reader it is
+    age-restricted or gone from its source. Geo stays first because a
+    region-blocked video is a fact about the video itself, which the reader
+    must hear even if the actor words it around captions.
+
     The raw ``error_category`` is not part of the details token -- it is
     unversioned actor wording -- so it travels as ``actor_error_category`` in the
     failure context instead.
@@ -382,8 +397,9 @@ def _classify_actor_error(item: Dict[str, Any]) -> YouTubeIngestionError:
     ``language_not_available`` never reaches here: the callback branch retries
     it on the video's default track before parsing.
 
-    All four are terminal -- retrying a geo-blocked or deleted video from the
-    same actor cannot succeed -- so none is marked retryable.
+    All five are terminal -- retrying a geo-blocked or deleted video, or a
+    video without captions, from the same actor cannot succeed -- so none is
+    marked retryable.
     """
     category = str(item.get("error_category") or "").strip().lower()
 
@@ -391,6 +407,13 @@ def _classify_actor_error(item: Dict[str, Any]) -> YouTubeIngestionError:
         return YouTubeIngestionError(
             MediaFailureCode.GEO_RESTRICTED,
             details=ApifyTranscriptFailure.GEO_RESTRICTED.value,
+            retryable=False,
+            actor_error_category=category,
+        )
+    if any(token in category for token in ("transcript", "caption", "subtitle")):
+        return YouTubeIngestionError(
+            MediaFailureCode.NO_TRANSCRIPT_AVAILABLE,
+            details=ApifyTranscriptFailure.TRANSCRIPTS_DISABLED.value,
             retryable=False,
             actor_error_category=category,
         )
@@ -845,8 +868,8 @@ async def process_youtube_message(message_body: Dict[str, Any]) -> Dict[str, Any
             )
 
         # Any remaining `status="error"` item is mapped to a specific
-        # user-facing failure by `_classify_actor_error` (geo / age /
-        # unavailable), which carries the full mapping table.
+        # user-facing failure by `_classify_actor_error` (geo / no transcript /
+        # age / unavailable), which carries the full mapping table.
         apify_result = _parse_apify_transcript(
             normalized_url,
             items=items,
