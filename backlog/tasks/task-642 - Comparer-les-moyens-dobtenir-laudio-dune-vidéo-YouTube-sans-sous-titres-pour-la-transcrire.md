@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-27 18:16'
-updated_date: '2026-11-30 16:29'
+updated_date: '2026-12-01 10:03'
 labels:
   - benchmark
   - ingestion
@@ -49,12 +49,12 @@ Quel fournisseur obtient de façon fiable, depuis notre backend, l'audio (ou une
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 `docs/research/task-642-youtube-audio-sans-sous-titres/README.md` existe, avec `owner_decision: pending` dans son front-matter et les sections `Owner Validation` et `Recommendation`
-- [ ] #2 Au moins 3 solutions sont comparées, dont au moins 2 acteurs Apify, sur : taux de succès, nature de ce qui est renvoyé (URL audio, fichier, transcription), latence, prix par vidéo et par minute, risque de maintenance de l'acteur
-- [ ] #3 De vrais runs sur au moins 5 vidéos YouTube publiques aux sous-titres désactivés, dont un Short et une vidéo de plus de 30 minutes, sont consignés : solution, statut, durée, coût mesuré
-- [ ] #4 Le README dit si l'audio obtenu peut être transmis à Deepgram tel quel ou doit être poussé, et vérifie ce point sur au moins un run
-- [ ] #5 Le README estime le coût d'un import complet (obtention de l'audio et transcription) au barème du budget bêta, pour une vidéo de 5 minutes et une de 60 minutes
-- [ ] #6 Le README recommande dans quels cas le nouveau chemin s'applique par rapport à la voie actuelle par les sous-titres, et ce que devient un échec de ce chemin
+- [x] #1 `docs/research/task-642-youtube-audio-sans-sous-titres/README.md` existe, avec `owner_decision: pending` dans son front-matter et les sections `Owner Validation` et `Recommendation`
+- [x] #2 Au moins 3 solutions sont comparées, dont au moins 2 acteurs Apify, sur : taux de succès, nature de ce qui est renvoyé (URL audio, fichier, transcription), latence, prix par vidéo et par minute, risque de maintenance de l'acteur
+- [x] #3 De vrais runs sur au moins 5 vidéos YouTube publiques aux sous-titres désactivés, dont un Short et une vidéo de plus de 30 minutes, sont consignés : solution, statut, durée, coût mesuré
+- [x] #4 Le README dit si l'audio obtenu peut être transmis à Deepgram tel quel ou doit être poussé, et vérifie ce point sur au moins un run
+- [x] #5 Le README estime le coût d'un import complet (obtention de l'audio et transcription) au barème du budget bêta, pour une vidéo de 5 minutes et une de 60 minutes
+- [x] #6 Le README recommande dans quels cas le nouveau chemin s'applique par rapport à la voie actuelle par les sous-titres, et ce que devient un échec de ce chemin
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -67,4 +67,21 @@ Ce qui bloque : les AC #3 et #4 exigent de vrais runs. Il faut au moins 5 vidéo
 Ordre de grandeur, non vérifié : une quinzaine de runs Apify, entre quelques dixièmes de cent et quelques cents chacun selon l'acteur, plus environ 60 à 90 min de Deepgram à 0,0048 $/min (tarif cité dans le README de task-126). Le total reste vraisemblablement sous 5 $.
 
 Ce qu'il faut de l'owner : un accord explicite pour ces dépenses, avec un plafond (par exemple 5 $), puis relancer la tâche. Optionnel : fournir des URL de vidéos publiques aux sous-titres désactivés, dont celle de la testeuse du 26 novembre si elle est encore en ligne.
+
+2026-12-01 — Benchmark produit, mode initial : `docs/research/task-642-youtube-audio-sans-sous-titres/README.md`, avec `owner_decision: pending`. **La recommandation attend la validation de l'owner.** La tâche reste To Do.
+
+L'owner a autorisé les runs payants et a choisi de rester sur Apify ; Supadata et le proxy résidentiel sont écartés. Au total, 31 runs Apify et 3 appels Deepgram, le 2026-12-01 :
+- 4 acteurs comparés : codepoetry (transcription IA), johnvc, datapipe et marielise (audio), plus l'acteur de production starvibe comme témoin ;
+- 5 vidéos confirmées `transcripts_disabled` par starvibe : celle de la testeuse, un Short, deux conférences en chinois et une conférence grecque de 44 min.
+
+Résultat :
+- codepoetry réussit 5 fois sur 5, pour 0,012 $/min transcrite ;
+- les acteurs audio sont bloqués par YouTube : johnvc 3 sur 5, datapipe 1 sur 5, marielise 0 sur 4 ;
+- Deepgram lit en mode `pull` les liens signés du key-value store Apify, sans qu'on lui envoie le fichier.
+
+Recommandation : enchaîner codepoetry quand starvibe répond « sous-titres désactivés », avec un garde-fou « pas de parole » à 40 caractères par minute de vidéo, car Whisper invente un texte sur les vidéos sans parole. La vidéo de la testeuse est une publicité sans parole.
+
+Dépense : 0,89 $ sur Apify et environ 0,04 $ sur Deepgram, sous le plafond de 1,20 $ fixé pendant le run.
+
+À signaler à l'owner : les cinq jetons Apify mènent au même compte, sur le plan gratuit plafonné à 5 $ par mois. Il reste 0,88 $ jusqu'au 2026-12-08, pour toutes les plateformes réunies.
 <!-- SECTION:NOTES:END -->
