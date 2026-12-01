@@ -321,11 +321,12 @@ Manager secret and must never be committed.
 **Source type**: `youtube`
 **Worker file**: `media_summarizer/workers/youtube_ingestion_worker.py`
 
-### Only path (Apify, task-309)
+### Paths (Apify, task-309; audio fallback, TASK-643)
 
 | Provider/library | Identifier | Extracts | Key env vars |
 |---|---|---|---|
 | Apify | YouTube Transcript actor, id from `APIFY_YOUTUBE_TRANSCRIPT_ACTOR_ID` | Transcript text (flat field or timed segments), plus best-effort title / channel / thumbnail | `YOUTUBE_INGESTION_QUEUE`, `TRANSCRIPT_BUCKET`, `EPISODE_COMPLETED_EVENTS_QUEUE`, `APIFY_YOUTUBE_API_TOKEN`, `APIFY_YOUTUBE_TRANSCRIPT_ACTOR_ID` |
+| Apify → Deepgram | YouTube audio actor, id from `APIFY_YOUTUBE_AUDIO_ACTOR_ID` (Terraform, `titan_network~titan-youtube-audio`), only for a video without captions | An MP3 link on the actor's storage (~24 h), transcribed by the Deepgram worker | `APIFY_YOUTUBE_API_TOKEN`, `APIFY_YOUTUBE_AUDIO_ACTOR_ID`, `DEEPGRAM_TRANSCRIPTION_QUEUE` |
 
 Workflow:
 1. Extract `video_id` from the normalized URL
@@ -333,10 +334,36 @@ Workflow:
 3. On the actor callback, fetch the terminal dataset and parse the configured actor's flat transcript field (see "Supported actor dialects")
 4. Upload to S3 as `{job_id}.txt`, debit the flat captions unit (task-287), publish the success event with `strategy_used="apify_transcript"`
 
-There is **no fallback chain**: no yt-dlp attempt, no Deepgram audio path. No
-supported actor exposes a raw audio URL, so an actor failure is terminal.
+**A video without captions goes through the audio fallback (TASK-643).** When the
+captions actor answers `apify_transcripts_disabled` (captions disabled, or none in
+any language) or `apify_empty_transcript`, the worker does not fail the import:
 
-Ref: `youtube_ingestion_worker.py::process_youtube_message`, `youtube_ingestion_worker.py::_start_apify_transcript_run`, `youtube_ingestion_worker.py::_parse_apify_transcript`
+1. It closes the captions run on the beta budget at its measured cost (an error
+   row is not billed), and keeps the video's title, channel, thumbnail,
+   description and duration from that row: no later step returns them.
+2. It starts the audio actor as a second try of the same import
+   (`replace_active_run=True`). The run is reserved for `⌈minutes × 1.2 / 10⌉`
+   results, one result being 10 MB of delivered MP3 (0.00005 USD each).
+3. On its callback, the run is settled at its measured cost. The MP3 link goes
+   to `gate_audio_transcription`, then to the Deepgram queue in
+   `pull_with_push_fallback` mode (`resolver_key="youtube.audio"`). The Deepgram
+   worker transcribes it in `language=multi` and completes the job like any
+   audio import.
+4. A run that delivers no audio is tried once more. After two, the import fails
+   with `NO_TRANSCRIPT_AVAILABLE` (`apify_audio_unavailable`), and the actor's
+   own error stays in `provider_detail`. A video without speech fails in the
+   Deepgram worker with `NO_SPEECH_DETECTED`.
+
+Why this actor, and not an AI transcription actor or yt-dlp:
+`docs/research/task-642-youtube-audio-sans-sous-titres/README.md`. It was the
+only one of five audio actors that YouTube did not block on all five test
+videos, and Deepgram reads its links directly. The audio costs ~0.0003 USD per
+hour, so the import's cost is the transcription: 0.0052 USD/min.
+
+There is no yt-dlp attempt: an actor failure on a video *with* captions is still
+terminal.
+
+Ref: `youtube_ingestion_worker.py::process_youtube_message`, `youtube_ingestion_worker.py::_start_apify_transcript_run`, `youtube_ingestion_worker.py::_parse_apify_transcript`, `youtube_ingestion_worker.py::_on_captions_disabled`, `youtube_ingestion_worker.py::_on_audio_callback`, `youtube_ingestion_worker.py::_transcribe_audio`
 
 #### Why yt-dlp was removed
 
@@ -379,9 +406,9 @@ The Lambda picks the new value up on its next cold start (secrets are loaded onc
 
 #### Failure details
 
-Apify failure details are the `ApifyTranscriptFailure` enum (`apify_token_missing`, `apify_actor_missing`, `apify_actor_unsupported`, `apify_network`, `apify_payment_required`, `apify_auth_error`, `apify_server_error`, `apify_client_error`, `apify_invalid_json`, `apify_no_results`, `apify_invalid_result`, `apify_actor_error`, `apify_empty_transcript`, `apify_geo_restricted`, `apify_age_restricted`, `apify_video_unavailable`, `apify_transcripts_disabled`). They surface in `YouTubeIngestionError.details`, in `extraction_metadata.failure_details`, and in the failure event `reason` — treat them as an observability contract.
+Apify failure details are the `ApifyTranscriptFailure` enum (`apify_token_missing`, `apify_actor_missing`, `apify_actor_unsupported`, `apify_network`, `apify_payment_required`, `apify_auth_error`, `apify_server_error`, `apify_client_error`, `apify_invalid_json`, `apify_no_results`, `apify_invalid_result`, `apify_actor_error`, `apify_empty_transcript`, `apify_geo_restricted`, `apify_age_restricted`, `apify_video_unavailable`, `apify_transcripts_disabled`, `apify_audio_unavailable`). They surface in `YouTubeIngestionError.details`, in `extraction_metadata.failure_details`, and in the failure event `reason` — treat them as an observability contract.
 
-An actor item with `status="error"` is mapped to a specific failure by `_classify_actor_error`, which matches on a substring of the lowercased `error_category`, first match wins, in this order: `geo` / `region` / `country` → `apify_geo_restricted` (`GEO_RESTRICTED`); `transcript` / `caption` / `subtitle` → `apify_transcripts_disabled` (`NO_TRANSCRIPT_AVAILABLE`); `age` / `sign_in` / `login` → `apify_age_restricted` (`AGE_RESTRICTED`); `unavailable` / `private` / `deleted` / `removed` / `not_found` → `apify_video_unavailable` (`MEDIA_UNAVAILABLE`); anything else → `apify_actor_error` (`MEDIA_UNAVAILABLE`). The transcript family is tested before age and unavailable because their tokens are broader: `age` is a substring of `language` and `unavailable` matches `transcripts_unavailable`, so a public video whose captions are turned off (`transcripts_disabled`) would otherwise tell the reader the video is age-restricted or gone from its source. The raw category is not part of the details token; it travels as `actor_error_category` in the failure context. All five are terminal. `language_not_available` never reaches the classifier — the callback branch retries it on the video's default track first. A video without captions is not yet imported by an audio fallback: TASK-642/TASK-643 will reroute `apify_transcripts_disabled` onto that path.
+An actor item with `status="error"` is mapped to a specific failure by `_classify_actor_error`, which matches on a substring of the lowercased `error_category`, first match wins, in this order: `geo` / `region` / `country` → `apify_geo_restricted` (`GEO_RESTRICTED`); `transcript` / `caption` / `subtitle` → `apify_transcripts_disabled` (`NO_TRANSCRIPT_AVAILABLE`); `age` / `sign_in` / `login` → `apify_age_restricted` (`AGE_RESTRICTED`); `unavailable` / `private` / `deleted` / `removed` / `not_found` → `apify_video_unavailable` (`MEDIA_UNAVAILABLE`); anything else → `apify_actor_error` (`MEDIA_UNAVAILABLE`). The transcript family is tested before age and unavailable because their tokens are broader: `age` is a substring of `language` and `unavailable` matches `transcripts_unavailable`, so a public video whose captions are turned off (`transcripts_disabled`) would otherwise tell the reader the video is age-restricted or gone from its source. The raw category is not part of the details token; it travels as `actor_error_category` in the failure context. All five are terminal for the captions actor. `language_not_available` never reaches the classifier: the callback branch retries it on the video's default track first. `apify_transcripts_disabled` and `apify_empty_transcript` are not raised to the user. They send the video to the audio fallback above, and only `apify_audio_unavailable` (two audio runs without an MP3) ends the import as `NO_TRANSCRIPT_AVAILABLE`.
 
 ### Transcript language selection (task-216)
 
@@ -417,7 +444,8 @@ Ref: `youtube_ingestion_worker.py::process_youtube_message`, `youtube_ingestion_
 - User-facing `error_code` → observability `reason` (see [how a failure is written down](#cross-cutting-how-a-failure-is-written-down-task-359)); the `reason` values are `ApifyTranscriptFailure` members, unchanged:
   - `MEDIA_UNAVAILABLE` ← `missing_video_id`, `video_unavailable`, `actor_error`
   - `GEO_RESTRICTED` ← `geo_restricted` · `AGE_RESTRICTED` ← `age_restricted`
-  - `PROVIDER_RESULT_INVALID` ← `no_results` · `NO_TRANSCRIPT_AVAILABLE` ← `empty_transcript`
+  - `PROVIDER_RESULT_INVALID` ← `no_results` · `NO_TRANSCRIPT_AVAILABLE` ← `audio_unavailable` (the audio fallback delivered nothing twice; `transcripts_disabled` and `empty_transcript` now reroute to it)
+  - `NO_SPEECH_DETECTED` ← raised by the Deepgram worker for an audio-fallback video without speech
   - `PROVIDER_CONFIG_ERROR` ← `actor_unsupported` (unset actor id / rejected token)
   - `PROVIDER_UNAVAILABLE` ← `apify_run_not_succeeded` (retryable)
   - `INVALID_JOB_MESSAGE` ← `missing_job_id`, `missing_normalized_url`, `processing_job_not_found`, `apify_context_mismatch`
@@ -429,7 +457,7 @@ Ref: `youtube_ingestion_worker.py::YouTubeIngestionError`, `youtube_ingestion_wo
 ### Downstream dependencies
 
 - Apify transcript success: `EPISODE_COMPLETION_EVENTS_QUEUE` env var, default queue `episode-completion-events` (inline)
-- No Deepgram hand-off: the worker no longer enqueues `deepgram-transcription-queue` at all (task-309 removed the only path that produced an audio URL)
+- Audio fallback (TASK-643): `DEEPGRAM_TRANSCRIPTION_QUEUE`, through `utils/deepgram_dispatch.enqueue_deepgram_transcription`; the Deepgram worker publishes the completion event
 
 ---
 

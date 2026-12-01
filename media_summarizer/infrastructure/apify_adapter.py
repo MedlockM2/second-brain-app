@@ -39,6 +39,7 @@ class ApifyActorKind(str, Enum):
     INSTAGRAM_POST = "instagram_post"
     TIKTOK_TRANSCRIPT = "tiktok_transcript"
     YOUTUBE_TRANSCRIPT = "youtube_transcript"
+    YOUTUBE_AUDIO = "youtube_audio"
     REDDIT_PRIMARY = "reddit_primary"
     REDDIT_FALLBACK = "reddit_fallback"
     FACEBOOK_VIDEO = "facebook_video"
@@ -125,6 +126,11 @@ def _actor_configuration(kind: ApifyActorKind) -> tuple[str, str]:
 
         token = os.environ.get("APIFY_FACEBOOK_API_TOKEN", "")
         actor_id = facebook_apify.actor_id(kind.value)
+    elif kind == ApifyActorKind.YOUTUBE_AUDIO:
+        # The MP3 of a video whose captions are disabled, for Deepgram (TASK-643,
+        # benchmark TASK-642). Same account and token as the captions actor.
+        token = os.environ.get("APIFY_YOUTUBE_API_TOKEN", "")
+        actor_id = os.environ.get("APIFY_YOUTUBE_AUDIO_ACTOR_ID", "titan_network~titan-youtube-audio")
     else:
         token = os.environ.get("APIFY_YOUTUBE_API_TOKEN", "")
         actor_id = os.environ.get(

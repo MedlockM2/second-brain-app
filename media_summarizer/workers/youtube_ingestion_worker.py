@@ -1,12 +1,15 @@
 """
 Queue-first YouTube ingestion worker.
 
-Pipeline (Apify-only, task-309):
+Pipeline (Apify, task-309 and TASK-643):
 - Consumes messages from YOUTUBE_INGESTION_QUEUE
 - Starts an Apify YouTube Transcript actor run, then completes the job from the
   actor callback (with an SQS backstop if the callback never lands)
-- On actor failure the job is marked failed with a specific user-facing message;
-  there is no audio fallback, because no supported actor exposes a raw audio URL
+- When the actor answers that the video's captions are disabled, starts the
+  audio actor instead of failing: its MP3 goes to the Deepgram worker, which
+  transcribes it and completes the job (see "Videos without captions" below)
+- On any other actor failure the job is marked failed with a specific
+  user-facing message
 
 Why Apify is the only path
 --------------------------
@@ -52,12 +55,33 @@ supported actor therefore declares its own input/output dialect in
 
 An unknown actor id fails fast with ``apify_actor_unsupported`` instead of being
 sent a payload it will reject with a generic 400.
+
+Videos without captions (TASK-643)
+----------------------------------
+A public video whose captions are disabled used to fail with
+``NO_TRANSCRIPT_AVAILABLE``. The owner decided it must be imported and
+transcribed, and chose the path benchmark TASK-642 recommended
+(``docs/research/task-642-youtube-audio-sans-sous-titres/README.md``): the
+captions actor's "transcripts disabled" answer starts
+``titan_network~titan-youtube-audio`` (``APIFY_YOUTUBE_AUDIO_ACTOR_ID``), the
+only audio actor of the five tried that YouTube did not block (5 videos out of
+5). Its MP3 link goes to the Deepgram worker in pull mode, as a podcast
+episode would. The benchmark found that Deepgram fetches these links itself;
+the push fallback covers a host that would refuse it.
+
+The captions actor's error row already names the video (title, channel,
+thumbnail, description, duration): it is kept for the job, since neither the
+audio actor nor Deepgram returns any of it. A run that delivers no audio is
+tried once more, then the import fails with ``NO_TRANSCRIPT_AVAILABLE``
+(``apify_audio_unavailable``); a video without speech fails in the Deepgram
+worker with ``NO_SPEECH_DETECTED``.
 """
 
 from __future__ import annotations
 
 import json
 import logging
+import math
 from datetime import datetime, timezone
 from enum import Enum
 from io import BytesIO
@@ -75,7 +99,8 @@ from media_summarizer.core.media_ingestion.source_description import (
 from media_summarizer.core.media_ingestion.title_derivation import select_title
 from media_summarizer.core.models.failure_codes import MediaFailureCode
 from media_summarizer.core.models.ingestion_failures import IngestionFailure
-from media_summarizer.core.services import budget_guard
+from media_summarizer.core.models.processing_job import ProcessingJob
+from media_summarizer.core.services import audio_quota_gate, beta_budget, budget_guard
 from media_summarizer.core.services.transcript_formatting import (
     count_paragraphs,
     group_caption_lines,
@@ -84,6 +109,7 @@ from media_summarizer.core.services.transcript_formatting import (
 from media_summarizer.infrastructure import apify_adapter
 from media_summarizer.infrastructure.apify_adapter import ApifyActorKind
 from media_summarizer.utils import database_async, s3, sqs
+from media_summarizer.utils.deepgram_dispatch import enqueue_deepgram_transcription
 from media_summarizer.utils.env import required_env
 from media_summarizer.utils.language_codes import (
     normalize_language_code,
@@ -195,6 +221,9 @@ class ApifyTranscriptFailure(str, Enum):
     # (`transcripts_disabled` and kin). Distinct from VIDEO_UNAVAILABLE: the
     # media exists, only its transcript is missing.
     TRANSCRIPTS_DISABLED = "apify_transcripts_disabled"
+    # The audio actor delivered no MP3 for a video without captions, twice
+    # (TASK-643). Reported as ``NO_TRANSCRIPT_AVAILABLE``, like the captions.
+    AUDIO_UNAVAILABLE = "apify_audio_unavailable"
 
 
 class YouTubeIngestionError(IngestionFailure):
@@ -568,6 +597,289 @@ async def _start_apify_transcript_run(
 
 
 # ---------------------------------------------------------------------------
+# Videos without captions: the audio actor, then Deepgram (TASK-643)
+# ---------------------------------------------------------------------------
+
+#: The captions actor's answers that send a video to the audio actor: captions
+#: disabled (or missing in every language), or a caption track with no text.
+_NO_CAPTIONS_DETAILS = frozenset(
+    {
+        ApifyTranscriptFailure.TRANSCRIPTS_DISABLED.value,
+        ApifyTranscriptFailure.EMPTY_TRANSCRIPT.value,
+    }
+)
+
+#: Runs of the audio actor before the import fails. The benchmark saw it deliver
+#: 5 videos out of 5, but its public record shows 15 % of runs failing over 30
+#: days, so a run that delivers nothing is tried once more.
+_AUDIO_ATTEMPTS = 2
+
+#: The audio actor bills each 10 MB of delivered MP3 as one result. Its MP3 runs
+#: 0.82-0.95 MB per minute (TASK-642 §2.2); 1.2 leaves room for a richer bitrate.
+_AUDIO_MB_PER_MINUTE = 1.2
+_AUDIO_BILLING_UNIT_MB = 10
+#: Bound when the captions actor gave no duration: two hours of audio.
+_AUDIO_UNKNOWN_DURATION_MINUTES = 120
+
+
+def _video_from_error_row(item: Dict[str, Any]) -> Dict[str, Any]:
+    """What the captions actor's error row says about the video, for the job.
+
+    Its "transcripts disabled" row still carries the video's title, channel,
+    thumbnail, description and duration; neither the audio actor nor Deepgram
+    returns any of them.
+    """
+    try:
+        duration_seconds = max(0, int(float(item.get("duration_seconds") or 0)))
+    except (TypeError, ValueError):
+        duration_seconds = 0
+    return {
+        "title": _apify_item_string(item, _APIFY_TITLE_FIELDS),
+        "creator": _apify_item_string(item, _APIFY_CREATOR_FIELDS),
+        "thumbnail": _apify_item_string(item, _APIFY_THUMBNAIL_FIELDS),
+        "description": _apify_item_string(item, _APIFY_DESCRIPTION_FIELDS),
+        "duration_seconds": duration_seconds,
+        "actor_error_category": str(item.get("error_category") or "") or None,
+    }
+
+
+def _audio_billing_units(duration_seconds: int) -> int:
+    """How many 10 MB results the audio run is reserved for."""
+    minutes = duration_seconds / 60 if duration_seconds > 0 else _AUDIO_UNKNOWN_DURATION_MINUTES
+    return max(1, math.ceil(minutes * _AUDIO_MB_PER_MINUTE / _AUDIO_BILLING_UNIT_MB))
+
+
+def _audio_url(items: list[dict[str, Any]]) -> Optional[str]:
+    """The MP3 link of a completed row, or None when the run delivered none."""
+    for item in items:
+        if str(item.get("status") or "").strip().lower() != "completed":
+            continue
+        candidates = [item.get("downloadedFileUrl")]
+        for file in item.get("downloadFiles") or []:
+            if isinstance(file, dict) and str(file.get("kind") or "").lower() == "audio":
+                candidates.append(file.get("downloadedFileUrl"))
+        for candidate in candidates:
+            url = str(candidate or "").strip()
+            if url.startswith(("https://", "http://")):
+                return url
+    return None
+
+
+def _audio_row_error(items: list[dict[str, Any]]) -> Optional[str]:
+    """The actor's own error code or status for a run that delivered nothing, for the logs."""
+    for item in items:
+        for field in ("errorCode", "error_code", "error", "status"):
+            value = str(item.get(field) or "").strip()
+            if value:
+                return value[:200]
+    return None
+
+
+async def _close_run(
+    *, job: ProcessingJob, context: Dict[str, Any], run_id: str, items_read: int, delivered: bool
+) -> beta_budget.MeasuredCost:
+    """Close one run on the budget at its real cost (the larger of Apify's figure and its events)."""
+    actor_id = job.apify_actor_id or ""
+    cost = await apify_orchestration.measured_run_cost(
+        source_platform="youtube", actor_id=actor_id, run_id=run_id, items_read=items_read
+    )
+    await budget_guard.close_apify_collection(
+        job.user_id,
+        budget_guard.import_operation_id(job),
+        actor_id=actor_id,
+        cost=cost,
+        delivered=delivered,
+        content_media_key=job.media_key,
+    )
+    context["apify_actors"] = [*context.get("apify_actors", []), actor_id]
+    return cost
+
+
+async def _start_audio_run(
+    *,
+    job: ProcessingJob,
+    source_url: str,
+    context: Dict[str, Any],
+    attempt: int,
+) -> Dict[str, Any]:
+    """Start the audio actor on the video, as a second try of the same import."""
+    video = context.get("youtube_video") or {}
+    stored = {key: value for key, value in context.items() if key not in ("message_type", "apify_run_id", "apify_status")}
+    stored["normalized_url"] = source_url
+    stored["audio_attempt"] = attempt
+    try:
+        run = await apify_orchestration.start_run_for_job(
+            job=job,
+            kind=ApifyActorKind.YOUTUBE_AUDIO,
+            source_platform="youtube",
+            input_data={"startUrls": [source_url], "storageType": "apify"},
+            queue_name=YOUTUBE_INGESTION_QUEUE,
+            context=stored,
+            # The captions run before it is closed: this one is a new try of the
+            # same import, admitted on its own collection line.
+            replace_active_run=True,
+            bound_results=_audio_billing_units(int(video.get("duration_seconds") or 0)),
+        )
+    except apify_adapter.ApifyAdapterError as exc:
+        raise YouTubeIngestionError(
+            apify_failure_code(exc.code),
+            details=exc.code,
+            retryable=exc.retryable,
+            provider="apify",
+            apify_actor_kind=ApifyActorKind.YOUTUBE_AUDIO.value,
+        ) from exc
+    log_event(
+        logger,
+        logging.INFO,
+        "apify.orchestration",
+        "YouTube audio run started for a video without captions",
+        job_id=job.id,
+        media_item_id=job.id,
+        apify_actor_id=run.actor_id,
+        apify_actor_kind=ApifyActorKind.YOUTUBE_AUDIO.value,
+        apify_run_id=run.run_id,
+        audio_attempt=attempt,
+        duration_seconds=video.get("duration_seconds"),
+    )
+    return {"mode": "apify_pending", "job_id": job.id, "media_key": context.get("media_key"), "apify_run_id": run.run_id}
+
+
+async def _on_captions_disabled(
+    *,
+    job: ProcessingJob,
+    context: Dict[str, Any],
+    source_url: str,
+    run_id: str,
+    items: list[dict[str, Any]],
+) -> Dict[str, Any]:
+    """The captions actor found no captions: close its run and fetch the audio."""
+    await _close_run(job=job, context=context, run_id=run_id, items_read=len(items), delivered=False)
+    context["youtube_video"] = _video_from_error_row(items[0])
+    return await _start_audio_run(job=job, source_url=source_url, context=context, attempt=1)
+
+
+async def _on_audio_callback(
+    *,
+    job: ProcessingJob,
+    context: Dict[str, Any],
+    source_url: str,
+    run_id: str,
+    succeeded: bool,
+) -> Dict[str, Any]:
+    """The audio run ended: hand its MP3 to Deepgram, try once more, or fail."""
+    items: list[dict[str, Any]] = []
+    if succeeded:
+        try:
+            items = await apify_adapter.fetch_dataset_items(
+                source_platform="youtube",
+                dataset_id=job.apify_dataset_id or "",
+            )
+        except apify_adapter.ApifyAdapterError as exc:
+            if exc.retryable:
+                raise YouTubeIngestionError(
+                    apify_failure_code(exc.code), details=exc.code, retryable=True, provider="apify"
+                ) from exc
+    audio_url = _audio_url(items)
+    cost = await _close_run(job=job, context=context, run_id=run_id, items_read=len(items), delivered=audio_url is not None)
+    attempt = int(context.get("audio_attempt") or 1)
+    log_event(
+        logger,
+        logging.INFO if audio_url else logging.WARNING,
+        "apify.youtube_audio_run",
+        "YouTube audio run ended",
+        job_id=job.id,
+        media_item_id=job.id,
+        apify_run_id=run_id,
+        apify_run_succeeded=succeeded,
+        audio_delivered=audio_url is not None,
+        audio_attempt=attempt,
+        apify_cost_usd=str(cost.usd),
+        provider_detail=None if audio_url else _audio_row_error(items),
+    )
+    if audio_url is None:
+        if attempt < _AUDIO_ATTEMPTS:
+            return await _start_audio_run(job=job, source_url=source_url, context=context, attempt=attempt + 1)
+        raise YouTubeIngestionError(
+            MediaFailureCode.NO_TRANSCRIPT_AVAILABLE,
+            details=ApifyTranscriptFailure.AUDIO_UNAVAILABLE.value,
+            retryable=False,
+            provider="apify",
+            apify_actor_kind=ApifyActorKind.YOUTUBE_AUDIO.value,
+            audio_attempts=attempt,
+            provider_detail=_audio_row_error(items),
+        )
+    return await _transcribe_audio(job=job, context=context, source_url=source_url, audio_url=audio_url)
+
+
+async def _transcribe_audio(
+    *, job: ProcessingJob, context: Dict[str, Any], source_url: str, audio_url: str
+) -> Dict[str, Any]:
+    """Describe the video on the job and queue its MP3 for Deepgram."""
+    video = context.get("youtube_video") or {}
+    video_id = _extract_video_id(source_url)
+    duration = int(video.get("duration_seconds") or 0)
+    job.extraction_metadata = {
+        "provider": "apify",
+        "extractor": "apify_youtube_audio",
+        "extractor_version": "v1",
+        "strategy_used": "apify_audio_deepgram",
+        "transcript_source": "deepgram_pending",
+        "video_id": video_id,
+        "source_url": source_url,
+        SOURCE_DESCRIPTION_KEY: normalize_source_description(video.get("description")),
+        "actor_id": job.apify_actor_id,
+        "apify_actors": context.get("apify_actors", []),
+        "actor_error_category": video.get("actor_error_category"),
+        "duration_seconds": duration or None,
+        "fetched_at": _now_iso_utc(),
+    }
+    title = select_title([video.get("title")])
+    if title:
+        job.title = title
+    creator = select_creator([video.get("creator")], title=job.title)
+    if creator:
+        job.creator_name = creator
+    cover = normalize_cover_url(video.get("thumbnail"))
+    if cover:
+        job.media_image = cover
+    job.mark_transcribing()
+    if not await apify_orchestration.complete_callback(job):
+        return {"mode": "apify_callback_ignored", "job_id": job.id}
+
+    user_id = str(context.get("user_id") or job.user_id or "")
+    media_key = str(context.get("media_key") or job.media_key or "")
+    gate = await audio_quota_gate.gate_audio_transcription(
+        job_id=job.id,
+        user_id=user_id,
+        job=job,
+        media_key=media_key,
+        audio_url=audio_url,
+        known_duration_seconds=duration,
+        error_step="youtube_ingestion",
+    )
+    if not gate.allowed:
+        return {"mode": "quota_refused", "job_id": job.id, "error_code": gate.error_code}
+
+    # Deepgram fetched these links itself in the benchmark; the push fallback
+    # covers a host that would refuse it.
+    await enqueue_deepgram_transcription(
+        job_id=job.id,
+        audio_url=audio_url,
+        deepgram_mode="pull_with_push_fallback",
+        source_platform="youtube",
+        media_key=media_key,
+        user_id=user_id,
+        user_email=context.get("user_email"),
+        normalized_url=source_url,
+        episode_title=job.title,
+        podcast_title=job.creator_name or job.title,
+        audio_duration_seconds=gate.duration_seconds or duration,
+        resolver_key="youtube.audio",
+    )
+    return {"mode": "deepgram_queue", "job_id": job.id, "media_key": media_key, "video_id": video_id}
+
+
+# ---------------------------------------------------------------------------
 # S3 upload + event publishing
 # ---------------------------------------------------------------------------
 
@@ -790,6 +1102,7 @@ async def process_youtube_message(message_body: Dict[str, Any]) -> Dict[str, Any
     callback_envelope = dict(message_body)
     apify_result: Optional[Dict[str, Any]] = None
     callback_message = message_type == "apify_callback"
+    run_id = ""
     if callback_message:
         run_id = str(message_body.get("apify_run_id") or "").strip()
         job = await apify_orchestration.claim_callback(job_id, run_id)
@@ -816,6 +1129,15 @@ async def process_youtube_message(message_body: Dict[str, Any]) -> Dict[str, Any
     if callback_message:
         # Apify callback: check status and fetch the dataset
         callback_status = str(callback_envelope.get("apify_status") or "").upper()
+        if job.apify_actor_kind == ApifyActorKind.YOUTUBE_AUDIO.value:
+            # A failed audio run is tried once more rather than failing the import.
+            return await _on_audio_callback(
+                job=job,
+                context=message_body,
+                source_url=normalized_url,
+                run_id=run_id,
+                succeeded=callback_status == "SUCCEEDED",
+            )
         if callback_status != "SUCCEEDED":
             raise YouTubeIngestionError(
                 MediaFailureCode.PROVIDER_UNAVAILABLE,
@@ -869,14 +1191,26 @@ async def process_youtube_message(message_body: Dict[str, Any]) -> Dict[str, Any
 
         # Any remaining `status="error"` item is mapped to a specific
         # user-facing failure by `_classify_actor_error` (geo / no transcript /
-        # age / unavailable), which carries the full mapping table.
-        apify_result = _parse_apify_transcript(
-            normalized_url,
-            items=items,
-            actor_id=actor_id,
-            transcript_language=transcript_language,
-            language_fallback=language_fallback,
-        )
+        # age / unavailable), which carries the full mapping table. A video
+        # without usable captions goes to the audio actor instead (TASK-643).
+        try:
+            apify_result = _parse_apify_transcript(
+                normalized_url,
+                items=items,
+                actor_id=actor_id,
+                transcript_language=transcript_language,
+                language_fallback=language_fallback,
+            )
+        except YouTubeIngestionError as exc:
+            if items and exc.details in _NO_CAPTIONS_DETAILS:
+                return await _on_captions_disabled(
+                    job=job,
+                    context=message_body,
+                    source_url=normalized_url,
+                    run_id=run_id,
+                    items=items,
+                )
+            raise
     else:
         # Inbound message: start Apify actor run
         return await _start_apify_transcript_run(
@@ -1016,10 +1350,21 @@ async def process_message(message: Dict[str, Any]) -> None:
                 language_fallback=result.get("language_fallback"),
                 actor_id=result.get("actor_id"),
             )
+        elif mode == "deepgram_queue":
+            log_event(
+                logger,
+                logging.INFO,
+                "transcription.enqueued",
+                "YouTube video without captions queued for Deepgram",
+                job_id=result["job_id"],
+                media_item_id=result["job_id"],
+                transcript_source="deepgram",
+            )
         elif mode in {
             "apify_pending",
             "apify_callback_ignored",
             "apify_backstop",
+            "quota_refused",
         }:
             log_event(
                 logger,

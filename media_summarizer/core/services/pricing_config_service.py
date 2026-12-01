@@ -225,6 +225,11 @@ DEFAULT_PRICING_CONFIG: Dict[str, Any] = {
         # get its own price here before it is reserved.
         "apify": {
             "starvibe~youtube-video-transcript": {"per_result": "0.005"},
+            # The audio of a YouTube video without captions (TASK-643), listed on
+            # 2026-12-01 as a launch price: 0.000005 USD per delivered MB, settled
+            # in 10 MB units, so one result is one unit. Its MP3 runs ~0.85-0.95
+            # MB per minute; failures are not charged.
+            "titan_network~titan-youtube-audio": {"per_result": "0.00005"},
             "scrape-creators~best-tiktok-transcripts-scraper": {"per_result": "0.001"},
             "apify~instagram-reel-scraper": {"per_result": "0.0026"},
             "apify~instagram-post-scraper": {"per_result": "0.0027"},

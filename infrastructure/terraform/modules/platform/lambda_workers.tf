@@ -188,6 +188,12 @@ resource "aws_lambda_function" "worker" {
         APIFY_REDDIT_FALLBACK_ACTOR_ID     = "automation-lab~reddit-scraper"
         APIFY_REDDIT_FALLBACK_MAX_COMMENTS = "1000"
       } : {},
+      # The audio actor of a YouTube video without captions (TASK-643):
+      # configuration, swapped here if it breaks. It runs on
+      # APIFY_YOUTUBE_API_TOKEN, in the runtime secret like every Apify token.
+      each.key == "youtube_ingestion" ? {
+        APIFY_YOUTUBE_AUDIO_ACTOR_ID = "titan_network~titan-youtube-audio"
+      } : {},
       # The four Facebook actors and the comment cap (TASK-636): configuration,
       # swapped here if an actor breaks. APIFY_FACEBOOK_API_TOKEN is in the
       # runtime secret like every Apify token.
