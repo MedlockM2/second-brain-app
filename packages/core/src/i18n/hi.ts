@@ -260,7 +260,7 @@ export const hi: Catalog = {
   "mediaError.noTranscriptAvailable": "इस मीडिया के लिए कोई ट्रांसक्रिप्ट नहीं मिल सका।",
   "mediaError.noSpeechDetected": "इस मीडिया में कोई आवाज़ नहीं मिली।",
   "mediaError.mediaFileEmpty": "मिली हुई फ़ाइल खाली है। किसी दूसरी फ़ाइल के साथ फिर से कोशिश करें।",
-  "mediaError.sourceAccessBlocked": "यह साइट हमारे रीडर को रोकती है, इसलिए हम अभी इसके पेज नहीं पढ़ सकते।",
+  "mediaError.sourceAccessBlocked": "हम इस पेज तक नहीं पहुँच सके।",
   "mediaError.postTextEmpty": "इस पोस्ट में सहेजने लायक कोई टेक्स्ट नहीं है।",
   "mediaError.notAnArticlePage": "यह लिंक किसी पढ़ने योग्य लेख पर नहीं जाता।",
   "mediaError.articleTextNotFound": "हम इस लेख का टेक्स्ट नहीं पढ़ सके।",

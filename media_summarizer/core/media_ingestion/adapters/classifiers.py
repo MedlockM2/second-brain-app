@@ -151,18 +151,28 @@ def _host_is_forbidden(host: str) -> bool:
     )
 
 
-def _is_spotify_podcast_path(path: str) -> bool:
+# The podcast worker resolves one episode to its audio; each platform resolver
+# refuses a link that names none. A show is a podcast's page -- the equivalent of a
+# channel -- and is read as a web page: until 2026-12-01 it went to the worker and
+# failed as a vanished media although the show was there.
+
+
+def _is_spotify_episode_path(path: str) -> bool:
     segments = spotify_path_segments(path)
-    return len(segments) >= 2 and segments[0] in {"episode", "show"}
+    return len(segments) >= 2 and segments[0] == "episode"
 
 
-def _is_apple_podcast_path(path: str) -> bool:
-    return "podcast" in _path_segments(path)
+def _is_apple_podcast_episode(path: str, query_params: dict[str, list[str]]) -> bool:
+    """`/podcast/<slug>/id<show>?i=<episode>`: the episode is the `i` parameter."""
+    episode_ids = query_params.get("i") or []
+    return "podcast" in _path_segments(path) and any(
+        value.strip() for value in episode_ids
+    )
 
 
-def _is_deezer_podcast_path(path: str) -> bool:
-    segments = set(_path_segments(path))
-    return "show" in segments or "episode" in segments
+def _is_deezer_episode_path(path: str) -> bool:
+    segments = _path_segments(path)
+    return "episode" in segments[:-1]
 
 
 def _is_youtube_video_path(
@@ -409,7 +419,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             source_type = MediaSourceType.WEB_ARTICLE
 
         if source_type is MediaSourceType.SPOTIFY:
-            if not _is_spotify_podcast_path(path):
+            if not _is_spotify_episode_path(path):
                 return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,
@@ -418,7 +428,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             )
 
         if source_type is MediaSourceType.APPLE_PODCASTS:
-            if not _is_apple_podcast_path(path):
+            if not _is_apple_podcast_episode(path, query_params):
                 return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,
@@ -427,7 +437,7 @@ class RuleBasedUrlClassifier(UrlClassifierPort):
             )
 
         if source_type is MediaSourceType.DEEZER:
-            if not _is_deezer_podcast_path(path):
+            if not _is_deezer_episode_path(path):
                 return _web_page()
             return ClassifiedUrl(
                 media_family=MediaFamily.PODCAST,

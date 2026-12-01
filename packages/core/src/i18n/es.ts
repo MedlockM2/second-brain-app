@@ -276,7 +276,7 @@ export const es: Catalog = {
   "mediaError.noTranscriptAvailable": "No se pudo obtener ninguna transcripción de este contenido.",
   "mediaError.noSpeechDetected": "No se detectó ninguna voz en este contenido.",
   "mediaError.mediaFileEmpty": "El archivo recibido está vacío. Inténtalo con otro archivo.",
-  "mediaError.sourceAccessBlocked": "Este sitio bloquea nuestro lector, así que aún no podemos leer sus páginas.",
+  "mediaError.sourceAccessBlocked": "No pudimos acceder a esta página.",
   "mediaError.postTextEmpty": "Esta publicación no tiene texto que guardar.",
   "mediaError.notAnArticlePage": "Este enlace no lleva a un artículo legible.",
   "mediaError.articleTextNotFound": "No pudimos leer el texto de este artículo.",

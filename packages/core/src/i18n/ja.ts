@@ -257,7 +257,7 @@ export const ja: Catalog = {
   "mediaError.noTranscriptAvailable": "このメディアの文字起こしは取得できませんでした。",
   "mediaError.noSpeechDetected": "このメディアでは音声が検出されませんでした。",
   "mediaError.mediaFileEmpty": "受け取ったファイルは空です。別のファイルでもう一度お試しください。",
-  "mediaError.sourceAccessBlocked": "このサイトは読み取りをブロックしているため、まだページを読み込めません。",
+  "mediaError.sourceAccessBlocked": "このページにアクセスできませんでした。",
   "mediaError.postTextEmpty": "この投稿には保存できるテキストがありません。",
   "mediaError.notAnArticlePage": "このリンクは読み取れる記事ではありません。",
   "mediaError.articleTextNotFound": "この記事の本文を読み取れませんでした。",

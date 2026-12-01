@@ -1327,16 +1327,23 @@ The `RuleBasedUrlClassifier` in `media_summarizer/core/media_ingestion/adapters/
 
 | Host pattern | Path condition | MediaFamily | SourcePlatform | resolver_key | Target queue |
 |---|---|---|---|---|---|
-| `open.spotify.com` | `/episode/*` or `/show/*` | PODCAST | SPOTIFY | `podcast.default` | `podcastindex-resolution-queue` |
-| `podcasts.apple.com` | contains `podcast` segment | PODCAST | APPLE_PODCASTS | `podcast.default` | `podcastindex-resolution-queue` |
-| `*.deezer.com` | `/show/*` or `/episode/*` | PODCAST | DEEZER | `podcast.default` | `podcastindex-resolution-queue` |
-| `*.rss`, `*.xml`, `feeds.*`, `rss.*`, path with `feed` segment | feed-like | PODCAST | RSS | `podcast.default` | `podcastindex-resolution-queue` |
+| `open.spotify.com` | `/episode/<id>` | PODCAST | SPOTIFY | `podcast.default` | `podcastindex-resolution-queue` |
+| `podcasts.apple.com` | `podcast` segment and an `?i=<episode>` parameter | PODCAST | APPLE_PODCASTS | `podcast.default` | `podcastindex-resolution-queue` |
+| `*.deezer.com` | `/episode/<id>` | PODCAST | DEEZER | `podcast.default` | `podcastindex-resolution-queue` |
+| `*.rss`, `*.xml`, `feeds.*`, `rss.*`, path with `feed` segment | feed-like, and the address did not answer an HTML page | PODCAST | RSS | `podcast.default` | `podcastindex-resolution-queue` |
 | `youtube.com`, `youtu.be`, `m.*`, `music.*` | `/watch?v=`, `/shorts/`, `/live/`, `/embed/` | YOUTUBE | YOUTUBE | `youtube.default` | `youtube-ingestion-queue` |
 | `instagram.com` | `/reel/*`, `/p/*`, `/tv/*` | SOCIAL_VIDEO | INSTAGRAM | `instagram.default` | `instagram-ingestion-queue` (every shape; the worker completes image posts in place, from the text of their images) |
 | `x.com`, `twitter.com` | `/{user}/status/{id}`, `/i/status/{id}`, `/i/web/status/{id}` | ARTICLE | X | `x.default` | `x-ingestion-queue` |
 | `tiktok.com`, `vm.tiktok.com` | `/@user/video/*` or `/t/*` | SOCIAL_VIDEO | TIKTOK | `tiktok.default` | `tiktok-ingestion-queue` |
 | any | path ends with `.mp3/.m4a/.aac/.ogg/.wav/.flac/.opus` | AUDIO | DIRECT_URL | `audio.default` | `deepgram-transcription-queue` |
 | any | an http(s) page that is none of the above → source type `web_article` | ARTICLE | WEB | `article.default` | **none** — read inline in the request (task-392) |
+
+A podcast platform's show page (Spotify `/show/<id>`, Apple without `?i=`, Deezer
+`/show/<id>`) names no episode, which every platform resolver needs: it is read as a
+web page, like a channel. A feed-looking address shared without the page's HTML is
+read as a page first (`IngestUrlUseCase._resolve_feed_address`): an HTML answer makes
+it a web article -- `linkedin.com/feed` is a sign-in wall, not a feed -- and any other
+answer (XML, a 401/402/403, an outage) keeps the feed route.
 
 Which source type a URL *is* is not decided in this file: `classify_source_type`
 in `core/services/media_identity.py` owns that, so the canonical-URL policy and

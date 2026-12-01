@@ -126,11 +126,16 @@ const ERROR_CODE_MESSAGES: Record<string, TranslationKey> = {
  * lead us to add something (a site, a format, a kind of post). A code that also
  * covers cases where it could not is split on the backend, not tolerated here.
  *
- * Seven of the twenty-seven `MediaFailureCode` members. The twenty left out are
+ * Six of the twenty-seven `MediaFailureCode` members. The twenty-one left out are
  * left out for a reason, and each reason is a different one:
  *
  * - `MEDIA_UNAVAILABLE`, `GEO_RESTRICTED`, `AGE_RESTRICTED` — the source *is*
  *   supported; this particular item is out of reach.
+ * - `SOURCE_ACCESS_BLOCKED` — this page refused our reader, and it covers a
+ *   sign-in wall too: `linkedin.com/feed` or a friends-only Facebook post, on a
+ *   source we read. The sentence would tell the reader LinkedIn is not supported
+ *   (owner, 2026-12-01). The daily triage reports every such failure with its
+ *   host, so a site worth reading reaches the owner without the request.
  * - `NO_SPEECH_DETECTED`, `MEDIA_FILE_EMPTY`, `POST_TEXT_EMPTY` — the source is
  *   supported and was read; this item has nothing in it (a muted microphone, a
  *   zero-byte file, a photo with no legible words).
@@ -150,7 +155,6 @@ const SOURCE_SUPPORT_REQUESTABLE_CODES: ReadonlySet<string> = new Set([
   "DOCUMENT_PARSE_FAILED",
   "NO_TRANSCRIBABLE_MEDIA",
   "NO_TRANSCRIPT_AVAILABLE",
-  "SOURCE_ACCESS_BLOCKED",
 ]);
 
 /**

@@ -248,7 +248,7 @@ export const zh: Catalog = {
   "mediaError.noTranscriptAvailable": "无法获取该媒体的转写文本。",
   "mediaError.noSpeechDetected": "此媒体中未检测到语音。",
   "mediaError.mediaFileEmpty": "收到的文件为空。请换一个文件重试。",
-  "mediaError.sourceAccessBlocked": "该网站屏蔽了我们的读取器，因此暂时无法读取其页面。",
+  "mediaError.sourceAccessBlocked": "我们无法访问此页面。",
   "mediaError.postTextEmpty": "这条帖子没有可保存的文字。",
   "mediaError.notAnArticlePage": "该链接不是可读的文章页面。",
   "mediaError.articleTextNotFound": "我们无法读取这篇文章的正文。",

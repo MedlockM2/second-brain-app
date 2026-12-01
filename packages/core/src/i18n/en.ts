@@ -361,7 +361,7 @@ export const en = {
   "mediaError.noTranscriptAvailable": "No transcript could be obtained for this media.",
   "mediaError.noSpeechDetected": "No speech was detected in this media.",
   "mediaError.mediaFileEmpty": "The file we received is empty. Try again with another file.",
-  "mediaError.sourceAccessBlocked": "This site blocks our reader, so we can't read its pages yet.",
+  "mediaError.sourceAccessBlocked": "We couldn't access this page.",
   "mediaError.postTextEmpty": "This post has no text to save.",
   "mediaError.notAnArticlePage": "This link doesn't lead to a readable article.",
   "mediaError.articleTextNotFound": "We couldn't read the text of this article.",
