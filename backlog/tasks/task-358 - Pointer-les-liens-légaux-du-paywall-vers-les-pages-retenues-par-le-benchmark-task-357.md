@@ -3,11 +3,11 @@ id: task-358
 title: >-
   Pointer les liens légaux du paywall vers les pages retenues par le benchmark
   (task-357)
-status: To Do
+status: Done
 assignee:
   - agent
 created_date: '2026-09-04 15:26'
-updated_date: '2026-11-19 10:58'
+updated_date: '2026-12-01 09:23'
 labels:
   - mobile
   - compliance
@@ -15,7 +15,6 @@ dependencies:
   - TASK-357
   - TASK-444
 priority: high
-dispatchable: true
 ---
 
 ## Description
@@ -60,8 +59,7 @@ Les liens Privacy/Terms doivent aussi être accessibles depuis login/register et
 - [x] #2 `grep -rn 'mediasummarizer' mobile/` ne renvoie plus aucune adresse légale, ni en valeur, ni en repli, ni en exemple de commentaire
 - [x] #3 L'écran d'achat et l'écran de suppression de compte lisent tous deux ces constantes ; aucune URL légale n'est écrite en dur ailleurs dans `mobile/`
 - [x] #4 `npm run typecheck` et `npm run lint` sont propres dans `mobile/`
-- [ ] #5 Les liens de confidentialité et de conditions sont accessibles depuis les écrans login/register et Account, et lisent les mêmes constantes légales que le paywall et la suppression de compte.
-- [x] #6 Les libellés ajoutés passent par les catalogues de traduction existants et sont présents dans les 11 langues V1.
+- [x] #5 Les libellés ajoutés passent par les catalogues de traduction existants et sont présents dans les 11 langues V1.
 <!-- AC:END -->
 
 ## Implementation Notes
@@ -87,4 +85,6 @@ Déjà livré par b3a79901 (2026-10-30), contrôlé aujourd'hui :
 **Blocage, AC #5** : la politique de confidentialité est accessible depuis register et Account, mais pas depuis login, et le lien Terms n'apparaît sur aucun des trois écrans. Deux décisions de l'owner sont nécessaires :
 1. Le commit b3a79901 a retiré volontairement les conditions de l'inscription, parce que Deepn n'en publie pas pendant la bêta (amendement task-357). Faut-il quand même un lien Terms vers l'EULA d'Apple sur login/register/Account, ou faut-il réduire l'AC #5 à la seule politique de confidentialité ?
 2. Ajouter un lien légal sur l'écran login (direction C) est un changement visuel : il faut d'abord la maquette et le go de l'owner.
+
+2026-12-01 — Clôture sur décision de l'owner : pour la bêta, on s'en tient au strict minimum fixé par l'amendement du 2026-10-30 du README de task-357. Il prévoit une seule page publique (la politique de confidentialité), et le lien Terms du paywall pointe vers l'EULA standard d'Apple. L'ancien AC #5 (liens Privacy/Terms sur login, register et Account, « complément de périmètre V1 ») est retiré : aucune règle Apple ou Google ne l'exige, puisque les liens obligatoires sont ceux de l'écran d'achat (AC #3). Les AC restants ont été livrés par b3a79901 et contrôlés le 2026-11-19. La tâche revenait à chaque run parce qu'elle restait To Do, en priorité high, avec toutes ses dépendances Done.
 <!-- SECTION:NOTES:END -->
