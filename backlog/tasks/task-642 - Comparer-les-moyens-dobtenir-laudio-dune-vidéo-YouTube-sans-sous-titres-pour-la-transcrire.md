@@ -3,10 +3,10 @@ id: TASK-642
 title: >-
   Comparer les moyens d'obtenir l'audio d'une vidéo YouTube sans sous-titres
   pour la transcrire
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-11-27 18:16'
-updated_date: '2026-12-01 10:27'
+updated_date: '2026-12-01 10:38'
 labels:
   - benchmark
   - ingestion
@@ -96,4 +96,6 @@ Deepgram lit en mode `pull` les liens de titan. Mais `detect_language` perd une 
 Nouvelle recommandation : titan, puis Deepgram en mode `pull` avec `language=multi`. Un import revient à 0,026 $ pour 5 min et 0,31 $ pour 60 min, soit 2,3 fois moins que codepoetry. La transcription est réglée sur le compte Deepgram, pas sur le compte Apify gratuit partagé.
 
 Ce second tour a coûté 0,001 $ sur Apify et 0,24 $ sur Deepgram. Total du benchmark : 0,90 $ sur Apify et 0,28 $ sur Deepgram.
+
+2026-12-01 — L'owner a validé en conversation : titan puis Deepgram pour les vidéos sans sous-titres, et `language=multi` pour tous les appels Deepgram. La décision est consignée dans le README (`owner_decision: ok`). Benchmark terminé, TASK-643 débloquée.
 <!-- SECTION:NOTES:END -->

@@ -1,13 +1,13 @@
 ---
-owner_decision: pending   # pending | ok | abandoned | redo | more
+owner_decision: ok   # pending | ok | abandoned | redo | more
 ---
 
 # Benchmark : importer une vidéo YouTube publique sans sous-titres
 
 ## Owner Validation
 
-**Decision**: _(à remplir par l'owner après relecture — texte libre décrivant la décision finale : accept recommandation X, reject parce que Y, accept with modifications Z, OU, si redo, les consignes précises de correction à intégrer au prochain passage)_
-**Validated at**: _(date ISO à remplir par l'owner)_
+**Decision**: Accept la recommandation titan + Deepgram (décision de l'owner en conversation, le 2026-12-01). Une vidéo YouTube sans sous-titres passe par `titan_network~titan-youtube-audio`, puis par Deepgram en mode `pull`. Avec modification : `language=multi` s'applique à **tous** les appels Deepgram du projet, et pas seulement à ce chemin, « pour être le plus robuste à tous les cas de figure possibles ».
+**Validated at**: 2026-12-01
 
 ---
 
