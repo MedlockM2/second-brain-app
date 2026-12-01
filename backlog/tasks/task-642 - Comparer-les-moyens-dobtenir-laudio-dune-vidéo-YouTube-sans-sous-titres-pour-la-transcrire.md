@@ -6,7 +6,7 @@ title: >-
 status: To Do
 assignee: []
 created_date: '2026-11-27 18:16'
-updated_date: '2026-12-01 10:03'
+updated_date: '2026-12-01 10:27'
 labels:
   - benchmark
   - ingestion
@@ -84,4 +84,16 @@ Recommandation : enchaîner codepoetry quand starvibe répond « sous-titres dé
 Dépense : 0,89 $ sur Apify et environ 0,04 $ sur Deepgram, sous le plafond de 1,20 $ fixé pendant le run.
 
 À signaler à l'owner : les cinq jetons Apify mènent au même compte, sur le plan gratuit plafonné à 5 $ par mois. Il reste 0,88 $ jusqu'au 2026-12-08, pour toutes les plateformes réunies.
+
+2026-12-01, second tour — L'owner a jugé la première recommandation trop chère (codepoetry, 0,72 $ pour 60 min) et a demandé une solution moins chère. Le README a été réécrit ; `owner_decision` reste à `pending`.
+
+Le store Apify a été passé au crible du prix : 251 acteurs, 10 runs de plus.
+- `titan_network~titan-youtube-audio` obtient l'audio des 5 vidéos sur 5, pour 0,000005 $/Mo.
+- deapi (« busy » ×3), x402farm (502) et coder2077 échouent.
+
+Deepgram lit en mode `pull` les liens de titan. Mais `detect_language` perd une vidéo chinoise où l'orateur glisse de l'anglais (32 mots) ; `language=multi` la transcrit correctement (909 mots).
+
+Nouvelle recommandation : titan, puis Deepgram en mode `pull` avec `language=multi`. Un import revient à 0,026 $ pour 5 min et 0,31 $ pour 60 min, soit 2,3 fois moins que codepoetry. La transcription est réglée sur le compte Deepgram, pas sur le compte Apify gratuit partagé.
+
+Ce second tour a coûté 0,001 $ sur Apify et 0,24 $ sur Deepgram. Total du benchmark : 0,90 $ sur Apify et 0,28 $ sur Deepgram.
 <!-- SECTION:NOTES:END -->
