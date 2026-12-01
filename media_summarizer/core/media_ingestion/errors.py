@@ -67,3 +67,12 @@ class LinkedDocumentFound(MediaIngestionError):
         self.url = url
         self.content_type = content_type
         super().__init__(f"Link answers a document ({content_type})")
+
+
+class FeedAddressNotAPage(MediaIngestionError):
+    """A feed-looking address did not answer an HTML document.
+
+    Raised by the article resolver, which reads such an address first
+    (`ResolveContext.feed_address`), and caught by `IngestUrlUseCase`, which then
+    takes the feed route. Never a failure, and never past the use case.
+    """

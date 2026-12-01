@@ -283,7 +283,7 @@ export const de: Catalog = {
   "mediaError.noTranscriptAvailable": "Für dieses Medium war kein Transkript zu bekommen.",
   "mediaError.noSpeechDetected": "In diesem Medium wurde keine Sprache erkannt.",
   "mediaError.mediaFileEmpty": "Die empfangene Datei ist leer. Versuche es mit einer anderen Datei.",
-  "mediaError.sourceAccessBlocked": "Diese Website blockiert unseren Reader, daher können wir ihre Seiten noch nicht lesen.",
+  "mediaError.sourceAccessBlocked": "Wir konnten nicht auf diese Seite zugreifen.",
   "mediaError.postTextEmpty": "Dieser Beitrag enthält keinen Text zum Speichern.",
   "mediaError.notAnArticlePage": "Dieser Link führt nicht zu einem lesbaren Artikel.",
   "mediaError.articleTextNotFound": "Wir konnten den Text dieses Artikels nicht lesen.",

@@ -24,6 +24,7 @@ from media_summarizer.core.media_ingestion.domain import (
     SourcePlatform,
 )
 from media_summarizer.core.media_ingestion.errors import (
+    FeedAddressNotAPage,
     LinkedDocumentFound,
     UnsupportedUrlError,
 )
@@ -48,6 +49,16 @@ from media_summarizer.utils.language_codes import normalize_language_code
 from media_summarizer.utils.logging_config import log_event
 
 logger = logging.getLogger(__name__)
+
+#: The reader raises these only once the answer's `Content-Type` said HTML: the
+#: address served a page, even if its text could not be read.
+_FAILURES_AFTER_HTML: Final[frozenset[ArticleFetchErrorCode]] = frozenset(
+    {
+        ArticleFetchErrorCode.PAGE_TOO_LARGE,
+        ArticleFetchErrorCode.EXTRACTION_FAILED,
+        ArticleFetchErrorCode.EMPTY_TEXT,
+    }
+)
 
 _SUPPORTED_PODCAST_PLATFORMS: Final[set[SourcePlatform]] = {
     SourcePlatform.SPOTIFY,
@@ -264,7 +275,14 @@ class ArticleResolver(ContentResolverPort):
                 raise LinkedDocumentFound(
                     url=context.command.request.url, content_type=content_type
                 ) from exc
+            if context.feed_address and exc.code not in _FAILURES_AFTER_HTML:
+                raise FeedAddressNotAPage() from exc
             return self._unreadable_page(context=context, error=exc)
+
+        if context.feed_address and not article.content_type:
+            # A refusal (401/402/403) carries no answer type: it says nothing of
+            # what the address serves, so the feed route keeps it, as before.
+            raise FeedAddressNotAPage()
 
         signals = article.signals
         render = signals is not None and signals.needs_render

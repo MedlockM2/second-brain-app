@@ -168,6 +168,10 @@ class ResolveContext:
     normalized_url: str
     media_key: str
     classification: ClassifiedUrl
+    #: The address names a feed (`/feed`, `.xml`, `feeds.`) and is read as a page
+    #: first: the article resolver raises `FeedAddressNotAPage` unless the answer
+    #: is an HTML document, and the feed route takes over.
+    feed_address: bool = False
 
 
 @dataclass(frozen=True)

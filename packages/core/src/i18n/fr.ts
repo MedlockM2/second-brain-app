@@ -296,7 +296,7 @@ export const fr: Catalog = {
   "mediaError.noTranscriptAvailable": "Aucune transcription n'a pu être obtenue pour ce média.",
   "mediaError.noSpeechDetected": "Aucune parole n'a été détectée dans ce média.",
   "mediaError.mediaFileEmpty": "Le fichier reçu est vide. Réessayez avec un autre fichier.",
-  "mediaError.sourceAccessBlocked": "Ce site bloque notre lecteur : nous ne pouvons pas encore lire ses pages.",
+  "mediaError.sourceAccessBlocked": "Nous n'avons pas pu accéder à cette page.",
   "mediaError.postTextEmpty": "Cette publication ne contient aucun texte à enregistrer.",
   "mediaError.notAnArticlePage": "Ce lien ne mène pas à un article lisible.",
   "mediaError.articleTextNotFound": "Nous n'avons pas pu lire le texte de cet article.",

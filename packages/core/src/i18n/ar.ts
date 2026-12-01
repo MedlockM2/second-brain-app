@@ -258,7 +258,7 @@ export const ar: Catalog = {
   "mediaError.noTranscriptAvailable": "لم نتمكّن من الحصول على نص لهذه الوسائط.",
   "mediaError.noSpeechDetected": "لم يُكتشف أي كلام في هذه الوسائط.",
   "mediaError.mediaFileEmpty": "الملف المستلَم فارغ. أعد المحاولة بملف آخر.",
-  "mediaError.sourceAccessBlocked": "هذا الموقع يحظر قارئنا، لذا لا يمكننا قراءة صفحاته بعد.",
+  "mediaError.sourceAccessBlocked": "لم نتمكّن من الوصول إلى هذه الصفحة.",
   "mediaError.postTextEmpty": "لا يحتوي هذا المنشور على نص لحفظه.",
   "mediaError.notAnArticlePage": "لا يؤدي هذا الرابط إلى مقالة قابلة للقراءة.",
   "mediaError.articleTextNotFound": "لم نتمكّن من قراءة نص هذه المقالة.",

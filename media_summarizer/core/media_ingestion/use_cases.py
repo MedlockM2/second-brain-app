@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import hashlib
+import logging
 import re
+from dataclasses import replace
 
 from media_summarizer.core.media_ingestion.conversation import (
     format_conversation,
@@ -20,15 +22,17 @@ from media_summarizer.core.media_ingestion.domain import (
     ResolveContext,
     ResolvedMedia,
     SharedContentType,
+    SourcePlatform,
 )
 from media_summarizer.core.media_ingestion.errors import (
     DEFAULT_INVALID_URL_MESSAGE,
+    FeedAddressNotAPage,
     InvalidUrlError,
     MediaIngestionError,
     ResolutionError,
 )
 from media_summarizer.core.media_ingestion.ports import SubmissionOrchestratorPort
-from media_summarizer.core.media_ingestion.router import ResolverRouter
+from media_summarizer.core.media_ingestion.router import ResolverRoute, ResolverRouter
 from media_summarizer.core.media_ingestion.title_derivation import (
     first_markdown_heading,
     first_sentence,
@@ -39,6 +43,9 @@ from media_summarizer.core.services.media_identity import (
     generate_account_scoped_media_key,
     generate_media_key,
 )
+from media_summarizer.utils.logging_config import log_event
+
+logger = logging.getLogger(__name__)
 
 #: A run of horizontal whitespace *inside* a line -- collapsed, because it says
 #: nothing. Anchored on a non-space so leading indentation (a list, a quoted
@@ -130,16 +137,62 @@ class IngestUrlUseCase:
             classification=route.classification,
         )
 
+        if route.classification.source_platform is SourcePlatform.RSS:
+            resolved = await self._resolve_feed_address(route, resolve_context)
+        else:
+            resolved = await self._resolve(route, resolve_context)
+
+        return await self._orchestrator.submit(command=command, resolved=resolved)
+
+    async def _resolve_feed_address(
+        self, feed_route: ResolverRoute, context: ResolveContext
+    ) -> ResolvedMedia:
+        """Read a feed-looking address as a page first; what it serves decides.
+
+        The feed criterion reads the address only (`/feed`, `.xml`, `feeds.`).
+        `linkedin.com/feed` shared from the app was taken for a feed: the podcast
+        worker tried it for ten minutes, then failed it as "the source could not
+        be reached" (2026-11-23). An HTML answer now makes it a page -- here a
+        sign-in wall, which fails as one. Any other answer keeps the feed route.
+        """
+        page_route = self._router.route(context.normalized_url, rendered_page=True)
         try:
-            resolved = await route.resolver.resolve(resolve_context)
+            resolved = await self._resolve(
+                page_route,
+                replace(
+                    context,
+                    classification=page_route.classification,
+                    feed_address=True,
+                ),
+            )
+        except FeedAddressNotAPage:
+            log_event(
+                logger,
+                logging.INFO,
+                "media.ingest.feed_address_read",
+                "Feed-looking address read as a feed",
+                served="feed",
+            )
+            return await self._resolve(feed_route, context)
+        log_event(
+            logger,
+            logging.INFO,
+            "media.ingest.feed_address_read",
+            "Feed-looking address served a page",
+            served="page",
+        )
+        return resolved
+
+    @staticmethod
+    async def _resolve(route: ResolverRoute, context: ResolveContext) -> ResolvedMedia:
+        try:
+            return await route.resolver.resolve(context)
         except MediaIngestionError:
             raise
         except Exception as exc:
             raise ResolutionError(
                 f"Resolver '{route.resolver.key}' failed: {exc}"
             ) from exc
-
-        return await self._orchestrator.submit(command=command, resolved=resolved)
 
 
 class IngestSharedContentUseCase:
