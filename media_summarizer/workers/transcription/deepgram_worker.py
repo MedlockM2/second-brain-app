@@ -174,7 +174,13 @@ DEEPGRAM_MODEL = os.environ.get("DEEPGRAM_MODEL", "nova-3")
 DEEPGRAM_TIMEOUT_SECONDS = float(os.environ.get("DEEPGRAM_TIMEOUT_SECONDS", "300"))
 DEEPGRAM_API_RETRIES = int(os.environ.get("DEEPGRAM_API_RETRIES", "3"))
 
-DEEPGRAM_DETECT_LANGUAGE = os.environ.get("DEEPGRAM_DETECT_LANGUAGE", "true").lower() == "true"
+# Every request is transcribed in Deepgram's multilingual mode (owner decision of
+# 2026-12-01, benchmark TASK-642 §3.1). `detect_language` picks one language for
+# the whole file: on a Chinese talk sprinkled with English sentences it chose
+# English and returned 32 words out of five minutes; `language=multi` returned
+# the 909. It covers the app's 11 languages and 44 more, at 0.0052 USD/min
+# instead of 0.0043 (`pricing_config_service.provider_tariffs`).
+DEEPGRAM_LANGUAGE = "multi"
 DEEPGRAM_SMART_FORMAT = os.environ.get("DEEPGRAM_SMART_FORMAT", "true").lower() == "true"
 DEEPGRAM_PUNCTUATE = os.environ.get("DEEPGRAM_PUNCTUATE", "true").lower() == "true"
 DEEPGRAM_PARAGRAPHS = os.environ.get("DEEPGRAM_PARAGRAPHS", "true").lower() == "true"
@@ -212,7 +218,7 @@ def _build_deepgram_query_params() -> Dict[str, str]:
     params = {
         "model": DEEPGRAM_MODEL,
         "mip_opt_out": "true",
-        "detect_language": str(DEEPGRAM_DETECT_LANGUAGE).lower(),
+        "language": DEEPGRAM_LANGUAGE,
         "smart_format": str(DEEPGRAM_SMART_FORMAT).lower(),
         "punctuate": str(DEEPGRAM_PUNCTUATE).lower(),
         "paragraphs": str(DEEPGRAM_PARAGRAPHS).lower(),
@@ -560,6 +566,26 @@ async def call_deepgram_api_from_bytes(
     return payload
 
 
+def _dominant_language(alt: Dict[str, Any]) -> str:
+    """The language most of the transcript is in, for task-192's translation decision.
+
+    In multilingual mode every word carries the language it was heard in, and
+    the alternative lists the languages heard (`["zh", "zh-HK"]` for a Mandarin
+    talk with a few Cantonese-tagged words). The words are counted rather than
+    the list trusted for an order Deepgram does not document: a Chinese talk
+    with a few English sentences is Chinese.
+    """
+    counts: Dict[str, int] = {}
+    for word in alt.get("words") or []:
+        code = str(word.get("language") or "").strip() if isinstance(word, dict) else ""
+        if code:
+            counts[code] = counts.get(code, 0) + 1
+    if counts:
+        return max(counts, key=lambda code: counts[code])
+    languages = [str(code) for code in (alt.get("languages") or []) if code]
+    return languages[0] if languages else "unknown"
+
+
 def extract_transcript(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Extract the readable transcript text from a Deepgram response.
 
@@ -584,11 +610,7 @@ def extract_transcript(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     metadata = payload.get("metadata") or {}
 
-    language = (
-        alt.get("detected_language")
-        or metadata.get("language")
-        or "unknown"
-    )
+    language = _dominant_language(alt)
 
     # `metadata.duration` is the length of audio Deepgram actually processed and
     # billed. It is the authoritative figure for the audio-minutes quota: every

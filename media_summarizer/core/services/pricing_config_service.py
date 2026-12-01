@@ -190,10 +190,13 @@ DEFAULT_PRICING_CONFIG: Dict[str, Any] = {
     # 2026-10-27/28 (Apify programmes, X API). Bump `version` with any price: every
     # reservation records the version it was bounded with.
     "provider_tariffs": {
-        "version": "2026-11-06",
+        "version": "2026-12-01",
         "currency": "USD",
-        # Nova-3 pre-recorded, monolingual batch, per minute, billed to the second.
-        "deepgram": {"nova-3": {"per_minute": "0.0043"}},
+        # Nova-3 pre-recorded, multilingual batch (`language=multi`, the only mode
+        # the worker sends since 2026-12-01: TASK-642 §3.1), per minute, billed to
+        # the second. The monolingual rate is 0.0043; the invoice shows the
+        # difference as a separate « Nova-3 Multilingual surcharge » line.
+        "deepgram": {"nova-3": {"per_minute": "0.0052"}},
         # Cost-effective mode: 3 provider credits per page at 1.25 USD per 1 000
         # credits; a spreadsheet sheet is 1 credit.
         "llamaparse": {"page": {"usd": "0.00375"}, "sheet": {"usd": "0.00125"}},

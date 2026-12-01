@@ -124,7 +124,7 @@ def _decimal(value: Any) -> Optional[Decimal]:
     """A configuration figure as an exact decimal, or None when it is not one.
 
     Read through ``str`` so a figure the owner typed as a JSON number is taken at
-    its decimal face value (0.0043), never at its binary approximation.
+    its decimal face value (0.0052), never at its binary approximation.
     """
     if value is None or isinstance(value, bool):
         return None
