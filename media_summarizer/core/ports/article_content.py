@@ -51,6 +51,14 @@ class ArticleFetchErrorCode(str, Enum):
     #: `SOURCE_ACCESS_BLOCKED` -- the one 4xx the reader can usefully ask us to
     #: support -- for a caller of the raw fetch.
     HTTP_ACCESS_REFUSED = "http_access_refused"
+    #: The site took the connection and never answered: the other way an anti-bot
+    #: edge refuses a client it scores as a robot. On 2026-12-02 asos.com held an
+    #: httpx request until its read timeout, every time, answered curl a 403, and
+    #: served headless Chromium the page (from a home address). Not raised by `fetch` either: the page
+    #: goes to the browser worker (`_withheld_page`). Unlike `TIMEOUT`, which is a
+    #: host that could not even be reached -- a browser on the same address would
+    #: not reach it either.
+    ANSWER_WITHHELD = "answer_withheld"
     #: The page answered 429. Throttling, not a verdict: worth another try.
     HTTP_RATE_LIMITED = "http_rate_limited"
     #: The page answered 5xx. The publisher is having a bad minute.
@@ -84,6 +92,7 @@ MEDIA_FAILURE_CODE_BY_ARTICLE_FETCH_ERROR: Dict[
     ArticleFetchErrorCode.PAGE_TOO_LARGE: MediaFailureCode.ARTICLE_TEXT_NOT_FOUND,
     ArticleFetchErrorCode.EXTRACTION_FAILED: MediaFailureCode.ARTICLE_TEXT_NOT_FOUND,
     ArticleFetchErrorCode.EMPTY_TEXT: MediaFailureCode.ARTICLE_TEXT_NOT_FOUND,
+    ArticleFetchErrorCode.ANSWER_WITHHELD: MediaFailureCode.PROVIDER_TIMED_OUT,
     ArticleFetchErrorCode.TIMEOUT: MediaFailureCode.PROVIDER_TIMED_OUT,
     ArticleFetchErrorCode.TRANSPORT_ERROR: MediaFailureCode.PROVIDER_UNAVAILABLE,
     ArticleFetchErrorCode.UNEXPECTED_ERROR: MediaFailureCode.UNEXPECTED_ERROR,

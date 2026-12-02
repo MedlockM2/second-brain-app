@@ -280,8 +280,9 @@ class ArticleResolver(ContentResolverPort):
             return self._unreadable_page(context=context, error=exc)
 
         if context.feed_address and not article.content_type:
-            # A refusal (401/402/403) carries no answer type: it says nothing of
-            # what the address serves, so the feed route keeps it, as before.
+            # A refusal (a 401/402/403, or an answer withheld) carries no
+            # answer type, so it says nothing of what the address serves:
+            # the feed route keeps it, as before.
             raise FeedAddressNotAPage()
 
         signals = article.signals
