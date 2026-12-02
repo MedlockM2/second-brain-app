@@ -87,11 +87,12 @@ No fallback — failure is terminal.
 - Publish `episode_completion_status(status=failure)` to `EPISODE_COMPLETED_EVENTS_QUEUE`
 - `ArticleFetchErrorCode` (provider-level, in the port) → user-facing `error_code` → observability `reason` (see [how a failure is written down](#cross-cutting-how-a-failure-is-written-down-task-359)):
   - a 401, 402 or 403 is **not** a failure here: the site refuses our static reader, not the page, and the page goes to the browser worker (see [below](#pages-a-browser-has-to-read-and-the-videos-they-embed)); only a browser that is refused too fails the job as `SOURCE_ACCESS_BLOCKED`
+  - nor is a **read timeout**: the site took the connection and withheld its answer, the other way an edge refuses our reader (`answer_withheld`), and the page goes to the browser worker too
   - `MEDIA_UNAVAILABLE` ← `http_client_error` / `article_http_error` on any other 4xx but 429 (+`http_status`, `final_url`)
   - `PROVIDER_RATE_LIMITED` ← `http_rate_limited` (429); `PROVIDER_UNAVAILABLE` ← `http_server_error` / `article_http_error` (5xx), `transport_error` / `article_fetch_transport_error`
   - `NOT_AN_ARTICLE_PAGE` ← `not_html` / `article_unsupported_content_type` (+`content_type`, `final_url`)
   - `ARTICLE_TEXT_NOT_FOUND` ← `page_too_large` / `html_too_large`, `extraction_failed` / `trafilatura_error`, `empty_text` / `empty_text_after_extraction`
-  - `PROVIDER_TIMED_OUT` ← `timeout` / `article_fetch_timeout` (+`timeout_seconds`)
+  - `PROVIDER_TIMED_OUT` ← `timeout` / `article_fetch_timeout` (+`timeout_seconds`): a host that could not be reached at all (connect timeout)
   - `INVALID_JOB_MESSAGE` ← `missing_job_id`, `missing_normalized_url`, `processing_job_not_found` (RSS path only)
   - `UNEXPECTED_ERROR` ← `unexpected_error` / `article_fetch_unexpected_exception`, `unexpected_exception`
 - **On the API path, a retryable cause releases the idempotence reservation.** A 5xx,
@@ -148,6 +149,12 @@ no extra request) and hands the page to the **web page render worker** when eith
   with the real page to the browser (10-18 s); reddit.com, lequipe.fr (Akamai) and
   seloger.com (DataDome) refused the browser too. The same Cloudflare page answered the
   static reader 200 from another Lambda address: the refusal depends on the address.
+- **the site held the static reader without answering until its read timeout**
+  (`trafilatura_article_resolver.py::_withheld_page`, render reason `answer_withheld`).
+  The same refusal as a 403, said by silence: on 2026-12-02 asos.com (Akamai) held every
+  httpx request for the full 12 s, answered curl a 403, and served headless Chromium the
+  product page in 6 s (measured from a French home address, not yet from a Lambda). A connect timeout is not handed over: a host the reader cannot
+  reach, a browser on the same address cannot reach either.
 
 The `<noscript>` blocks asking for JavaScript are removed before any extraction, static or
 rendered (`core/web_page.py::without_javascript_prompts`): trafilatura reads them like any

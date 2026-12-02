@@ -138,9 +138,11 @@ class TrafilaturaArticleResolver(ArticleContentFetcherPort):
         try:
             fetched = await self._fetch_html(requested_url)
         except ArticleFetchError as exc:
-            if exc.code != ArticleFetchErrorCode.HTTP_ACCESS_REFUSED:
-                raise
-            return self._refused_page(requested_url, exc)
+            if exc.code is ArticleFetchErrorCode.HTTP_ACCESS_REFUSED:
+                return self._refused_page(requested_url, exc)
+            if exc.code is ArticleFetchErrorCode.ANSWER_WITHHELD:
+                return self._withheld_page(requested_url)
+            raise
         html = fetched["html"]
         final_url = fetched.get("final_url") or requested_url
         try:
@@ -256,6 +258,28 @@ class TrafilaturaArticleResolver(ArticleContentFetcherPort):
             signals=PageSignals(render_reasons=[f"http_access_refused:{status}"]),
         )
 
+    def _withheld_page(self, requested_url: str) -> ArticleContent:
+        """A page whose site held our reader without answering: the browser's too.
+
+        The same refusal as a 403, said by silence (`ANSWER_WITHHELD`), and the same
+        hand-off as `_refused_page`. A site that is merely slow gains from it as well:
+        the browser has a longer budget than the API's 12 s.
+        """
+        log_event(
+            logger,
+            logging.INFO,
+            "resolver.answer_withheld",
+            "Page never answered the static reader; handing it to the browser",
+            timeout_seconds=self._timeout_seconds,
+        )
+        return ArticleContent(
+            text="",
+            requested_url=requested_url,
+            provider=self.provider_name,
+            extractor="trafilatura",
+            signals=PageSignals(render_reasons=["answer_withheld"]),
+        )
+
     async def _fetch_html(self, url: str) -> Dict[str, Any]:
         headers = {
             "User-Agent": self._user_agent,
@@ -319,6 +343,16 @@ class TrafilaturaArticleResolver(ArticleContentFetcherPort):
                     }
         except ArticleFetchError:
             raise
+        except httpx.ReadTimeout as exc:
+            # Connected, and the answer never came: a refusal, not an outage
+            # (`ArticleFetchErrorCode.ANSWER_WITHHELD`).
+            raise ArticleFetchError(
+                ArticleFetchErrorCode.ANSWER_WITHHELD,
+                details="article_answer_withheld",
+                retryable=True,
+                exception_type=type(exc).__name__,
+                timeout_seconds=self._timeout_seconds,
+            ) from exc
         except httpx.TimeoutException as exc:
             raise ArticleFetchError(
                 ArticleFetchErrorCode.TIMEOUT,
