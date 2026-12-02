@@ -129,32 +129,53 @@ def _clean_line(raw: str) -> str:
     return " ".join(line.split())
 
 
-def _blocks(text: str, *, join_lines: bool) -> List[str]:
-    """The text's blocks, in order, blank ones dropped.
+def _blocks(text: str) -> List[str]:
+    """The text's lines as blocks, in order; a run of blank lines is one gap.
 
-    An article's paragraphs are separated by a blank line and their lines join;
-    a note keeps every line as written -- a list stays a list -- and a blank line
-    between two of them as an empty block, which ``_flow`` turns into a gap.
+    Every line is its own block: extracted articles put one paragraph per line,
+    and some separate them by a single newline only, so joining lines would merge
+    a whole page -- title, date and body -- into one block. A note keeps its lines
+    as written, so a list stays a list. A blank line between two lines is an empty
+    block, which ``_flow`` turns into a gap; an article drops those.
     """
     blocks: List[str] = []
-    current: List[str] = []
     for raw in text.splitlines():
         line = _clean_line(raw)
-        if not line:
-            if current:
-                blocks.append(" ".join(current))
-                current = []
-            elif not join_lines and blocks and blocks[-1]:
-                # A note's blank line is kept as an empty block: a gap, not text.
-                blocks.append("")
-            continue
-        if join_lines:
-            current.append(line)
-        else:
+        if line:
             blocks.append(line)
-    if current:
-        blocks.append(" ".join(current))
+        elif blocks and blocks[-1]:
+            blocks.append("")
     return blocks
+
+
+# A figure or table caption the extractor kept as a paragraph, sometimes glued to
+# the alt text of its icon: "Figure 1 - ...", "graphiqueFigure 1 - ...",
+# "Tableau 2 : ...". Short, so prose that cites a figure is never taken for one.
+_CAPTION = re.compile(
+    r"^(?:graphique|tableau|carte|image|illustration|chart|table|figure)?\s*"
+    r"(?:figure|fig\.|graphique|graph|tableau|table|carte|chart)\s*\d+\b",
+    re.IGNORECASE,
+)
+_CAPTION_MAX_LENGTH = 200
+_TITLE_TRAILING = " ,;:.…-–—"
+_TITLE_SEPARATORS = " ,;:.…-–—|"
+
+
+def _without_title(paragraph: str, title: str) -> str:
+    """The paragraph without the title it opens with; unchanged when it does not.
+
+    A post's title is its first sentence cut on a word (``title_derivation``),
+    so the text repeats it and goes on; a page's text often opens on its title
+    alone. Either way the page shows the title once, in bold.
+    """
+    head = title.rstrip(_TITLE_TRAILING)
+    if not head or paragraph[: len(head)].casefold() != head.casefold():
+        return paragraph
+    rest = paragraph[len(head) :]
+    if rest[:1].isalnum():
+        # "Empreinte carbone" does not open "Empreinte carbonée".
+        return paragraph
+    return rest.lstrip(_TITLE_SEPARATORS)
 
 
 def _article_body(text: str, title: Optional[str]) -> List[str]:
@@ -163,11 +184,13 @@ def _article_body(text: str, title: Optional[str]) -> List[str]:
     The extracted text usually opens on the title itself, and often on a few
     fragments -- dates, captions, "Previous entities:" -- before the first real
     paragraph; the page starts at the first paragraph that reads like prose when
-    there is one early enough.
+    there is one early enough. Figure and table captions are never shown.
     """
-    paragraphs = _blocks(text, join_lines=True)
-    if paragraphs and title and paragraphs[0].casefold() == " ".join(title.split()).casefold():
-        paragraphs = paragraphs[1:]
+    paragraphs = [block for block in _blocks(text) if block]
+    if paragraphs and title:
+        opening = _without_title(paragraphs[0], title)
+        paragraphs = ([opening] if opening else []) + paragraphs[1:]
+    paragraphs = [paragraph for paragraph in paragraphs if len(paragraph) > _CAPTION_MAX_LENGTH or not _CAPTION.match(paragraph)]
     for index, paragraph in enumerate(paragraphs[:8]):
         if len(paragraph) >= 80:
             return paragraphs[index:]
@@ -363,7 +386,7 @@ def render_article_page(*, site: Optional[str], title: Optional[str], text: str)
 def render_note_page(*, text: str) -> Optional[bytes]:
     from PIL import Image, ImageDraw
 
-    blocks = _blocks(text, join_lines=False)
+    blocks = _blocks(text)
     if not any(blocks):
         return None
     image = Image.new("RGB", (CANVAS_WIDTH, CANVAS_HEIGHT), _PAPER_CREAM)
